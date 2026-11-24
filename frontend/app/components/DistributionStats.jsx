@@ -25,46 +25,46 @@ export default function DistributionStats({ values, dates, format, periodLabel =
 
   return (
     <div style={{ fontSize: 12.5, fontVariantNumeric: "tabular-nums" }}>
-      <Section title="Distribution">
-        <Row label="Mean" value={format(s.mean)} />
-        <Row label="Median" value={format(s.median)} />
-        <Row label="Sigma" value={format(s.sigma).replace(/^\+/, "")} />
-        <Row label="Skewness" value={s.skew.toFixed(3)} />
-        <Row label="Excess kurtosis" value={s.kurt.toFixed(3)} />
-        <Row label={`Best ${periodLabel}`} value={`${format(s.max)}${at(s.maxIdx)}`} />
-        <Row label={`Worst ${periodLabel}`} value={`${format(s.min)}${at(s.minIdx)}`} />
-      </Section>
+      <StatSection title="Distribution">
+        <StatRow label="Mean" value={format(s.mean)} />
+        <StatRow label="Median" value={format(s.median)} />
+        <StatRow label="Sigma" value={format(s.sigma).replace(/^\+/, "")} />
+        <StatRow label="Skewness" value={s.skew.toFixed(3)} />
+        <StatRow label="Excess kurtosis" value={s.kurt.toFixed(3)} />
+        <StatRow label={`Best ${periodLabel}`} value={`${format(s.max)}${at(s.maxIdx)}`} />
+        <StatRow label={`Worst ${periodLabel}`} value={`${format(s.min)}${at(s.minIdx)}`} />
+      </StatSection>
 
-      <Section title="Tails" extra="observed · normal">
+      <StatSection title="Tails" extra="observed · normal">
         {s.tails.map((t) => (
-          <Row key={t.k} label={`Beyond ±${t.k}σ`} value={`${t.count} (${pct(t.share)}) · ${pct(t.normal)}`} />
+          <StatRow key={t.k} label={`Beyond ±${t.k}σ`} value={`${t.count} (${pct(t.share)}) · ${pct(t.normal)}`} />
         ))}
-      </Section>
+      </StatSection>
 
-      <Section title="Quantiles" extra="observed · normal">
+      <StatSection title="Quantiles" extra="observed · normal">
         {s.quantiles.map((q) => (
-          <Row key={q.p} label={`${ORDINAL[q.p]} percentile`} value={`${format(q.observed)} · ${format(q.normal)}`} />
+          <StatRow key={q.p} label={`${ORDINAL[q.p]} percentile`} value={`${format(q.observed)} · ${format(q.normal)}`} />
         ))}
-      </Section>
+      </StatSection>
 
-      <Section title="Normality">
-        <Row label="Jarque–Bera" value={s.jb.toFixed(1)} />
-        <Row label="p-value" value={s.jbP < 0.001 ? "<0.001" : s.jbP.toFixed(3)} />
-        <Row label="Normal at 95%" value={normal ? "Yes" : "No"} />
-      </Section>
+      <StatSection title="Normality">
+        <StatRow label="Jarque–Bera" value={s.jb.toFixed(1)} />
+        <StatRow label="p-value" value={s.jbP < 0.001 ? "<0.001" : s.jbP.toFixed(3)} />
+        <StatRow label="Normal at 95%" value={normal ? "Yes" : "No"} />
+      </StatSection>
 
-      <Section title="Sample">
-        <Row label="Observations" value={s.n} />
-        {firstDate && <Row label="Range" value={`${firstDate} – ${lastDate}`} />}
-        <Row label={`Up / down ${periodLabel}s`} value={`${s.up} (${pct(s.up / s.n)}) / ${s.down}`} />
-      </Section>
+      <StatSection title="Sample">
+        <StatRow label="Observations" value={s.n} />
+        {firstDate && <StatRow label="Range" value={`${firstDate} – ${lastDate}`} />}
+        <StatRow label={`Up / down ${periodLabel}s`} value={`${s.up} (${pct(s.up / s.n)}) / ${s.down}`} />
+      </StatSection>
     </div>
   );
 }
 
 const ORDINAL = { 0.01: "1st", 0.05: "5th", 0.95: "95th", 0.99: "99th" };
 
-function Section({ title, extra, children }) {
+export function StatSection({ title, extra, children }) {
   return (
     <div style={{ marginBottom: 14 }}>
       <div style={{ fontSize: 11, fontWeight: 600, letterSpacing: "0.06em", textTransform: "uppercase", color: "var(--text-secondary)", marginBottom: 4 }}>
@@ -75,7 +75,7 @@ function Section({ title, extra, children }) {
   );
 }
 
-function Row({ label, value }) {
+export function StatRow({ label, value }) {
   return (
     <div style={{ display: "flex", justifyContent: "space-between", gap: 12, padding: "2px 0" }}>
       <span style={{ color: "var(--text-secondary)" }}>{label}</span>

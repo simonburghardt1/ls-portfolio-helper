@@ -19,6 +19,8 @@ class AtrOut(BaseModel):
     dates: list[str]
     values: list[float | None]
     current: float | None
+    # Bar closes (single tickers only) — the ATR in price terms
+    closes: list[float | None] | None = None
 
 
 class HistogramBinOut(BaseModel):
@@ -94,13 +96,16 @@ class DistributionOut(BaseModel):
 def get_atr(
     asset_type: str,
     asset_id: str,
+    freq: str = "weekly",
     db: Session = Depends(get_db),
     current_user: User | None = Depends(get_optional_user),
 ):
     if asset_type not in ASSET_TYPES:
         raise HTTPException(status_code=400, detail=f"asset_type must be one of {ASSET_TYPES}")
+    if freq not in FREQS:
+        raise HTTPException(status_code=400, detail=f"freq must be one of {list(FREQS)}")
     ensure_asset_access(db, asset_type, asset_id, current_user)
-    return compute_atr_series(db, asset_type, asset_id)
+    return compute_atr_series(db, asset_type, asset_id, freq)
 
 
 @router.get("/distribution", response_model=DistributionOut)

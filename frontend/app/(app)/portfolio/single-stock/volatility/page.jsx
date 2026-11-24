@@ -3,21 +3,20 @@
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@/app/lib/api";
-import { fmtPct, fmtNum, signColor } from "@/app/lib/format";
+import { fmtPct } from "@/app/lib/format";
 import Page from "@/app/components/Page";
 import PageHeader from "@/app/components/PageHeader";
 import Panel from "@/app/components/Panel";
-import KpiCard from "@/app/components/KpiCard";
 import Button from "@/app/components/Button";
 import Tabs from "@/app/components/Tabs";
 import InfoTip from "@/app/components/InfoTip";
 import LineChart from "@/app/components/LineChart";
 import DistributionHistogram from "@/app/components/DistributionHistogram";
+import DistributionStats, { StatSection, StatRow } from "@/app/components/DistributionStats";
 import AssetSelector from "@/app/components/AssetSelector";
 import StateMessage from "@/app/components/StateMessage";
-import DataTable from "@/app/components/DataTable";
 
-// One shared timeframe drives both ATR and the return distribution
+// One period and one frequency drive both tabs
 const PERIODS = [
   { key: "1y", label: "1Y", days: 365 },
   { key: "3y", label: "3Y", days: 1095 },
@@ -26,217 +25,240 @@ const PERIODS = [
 ];
 
 const FREQS = [
-  { key: "daily", label: "Daily", unit: "day" },
-  { key: "weekly", label: "Weekly", unit: "week" },
+  { key: "daily", label: "Daily", unit: "day", atr: "14D" },
+  { key: "weekly", label: "Weekly", unit: "week", atr: "14W" },
 ];
 
-const STAT_TABS = [
-  { key: "summary", label: "Summary" },
-  { key: "normal", label: "vs Normal" },
-  { key: "updown", label: "Up / Down" },
-  { key: "percentiles", label: "Percentiles" },
+const TABS = [
+  { key: "distribution", label: "Return Distribution" },
+  { key: "atr", label: "Average True Range" },
 ];
 
-const pct = (v, dp = 2) => fmtPct(v, dp, { sign: false });
+const STOP_MULTIPLES = [1, 1.5, 2, 3];
+
+const fmtR = (v) => fmtPct(v, 2);
+const atrAxis = (v) => `${v.toFixed(1)}%`;
+const fmtPrice = (v) => (v == null ? "—" : v.toFixed(2));
+const ordinal = (n) => `${n}${["th", "st", "nd", "rd"][n % 100 > 10 && n % 100 < 14 ? 0 : n % 10 < 4 ? n % 10 : 0] ?? "th"}`;
 
 export default function VolatilityPage() {
   const [asset, setAsset] = useState({ type: "stock", id: "AAPL", label: "AAPL" });
+  const [tab, setTab] = useState("distribution");
   const [period, setPeriod] = useState("1y");
-  const [freq, setFreq] = useState("weekly");
-  const unit = FREQS.find((f) => f.key === freq).unit;
-  const [selectedBin, setSelectedBin] = useState(null); // { lower, upper, count, dates } of the clicked bar
-  const [statTab, setStatTab] = useState("summary");
-
-  // A bin selection means nothing once the asset/period/frequency changes — reset during render
-  const selectionKey = `${asset.type}:${asset.id}:${period}:${freq}`;
-  const [prevSelectionKey, setPrevSelectionKey] = useState(selectionKey);
-  if (selectionKey !== prevSelectionKey) {
-    setPrevSelectionKey(selectionKey);
-    setSelectedBin(null);
-  }
+  const [freq, setFreq] = useState("daily");
+  const f = FREQS.find((x) => x.key === freq);
 
   const { data: baskets } = useQuery({ queryKey: ["baskets"], queryFn: () => api.get("/api/baskets") });
   const ready = Boolean(asset.id);
+  const q = `asset_type=${asset.type}&asset_id=${encodeURIComponent(asset.id)}&freq=${freq}`;
 
-  const { data: atr, isLoading: atrLoading, isError: atrError } = useQuery({
-    queryKey: ["volatility-atr", asset.type, asset.id],
-    queryFn: () => api.get(`/api/volatility/atr?asset_type=${asset.type}&asset_id=${encodeURIComponent(asset.id)}`),
-    enabled: ready,
-  });
-
-  const { data: dor, isLoading: dorLoading, isError: dorError } = useQuery({
+  const dist = useQuery({
     queryKey: ["volatility-distribution", asset.type, asset.id, period, freq],
-    queryFn: () => api.get(`/api/volatility/distribution?asset_type=${asset.type}&asset_id=${encodeURIComponent(asset.id)}&window=${period}&freq=${freq}`),
-    enabled: ready,
+    queryFn: () => api.get(`/api/volatility/distribution?${q}&window=${period}`),
+    enabled: ready && tab === "distribution",
     placeholderData: (prev) => prev,
   });
 
-  const atrSliced = useMemo(() => {
-    if (!atr?.dates?.length) return { dates: [], values: [] };
-    const sel = PERIODS.find((r) => r.key === period);
-    let startIdx = 0;
-    if (sel?.days) {
-      const from = new Date(atr.dates[atr.dates.length - 1]);
-      from.setDate(from.getDate() - sel.days);
-      startIdx = atr.dates.findIndex((d) => d >= from.toISOString().slice(0, 10));
-    }
-    if (startIdx === -1) return { dates: [], values: [] };
-    return {
-      dates: atr.dates.slice(startIdx),
-      values: atr.values.slice(startIdx).map((v) => (v == null ? null : v * 100)),
-    };
-  }, [atr, period]);
+  const atr = useQuery({
+    queryKey: ["volatility-atr", asset.type, asset.id, freq],
+    queryFn: () => api.get(`/api/volatility/atr?${q}`),
+    enabled: ready && tab === "atr",
+    placeholderData: (prev) => prev,
+  });
 
-  const priceMarkers = useMemo(() => {
-    if (!selectedBin) return [];
-    return selectedBin.dates.map((d) => ({ time: d, position: "inBar", color: "var(--caution)", shape: "circle" }));
-  }, [selectedBin]);
-
-  const hasDor = dor && dor.bins?.length > 0;
-  const up = dor?.breakdown?.positive;
-
-  return (
-    <Page>
-      <PageHeader title="Volatility" subtitle="Average true range and return distribution of an asset." actions={<AssetSelector label="Asset" baskets={baskets ?? []} selection={asset} onChange={setAsset} />} />
-
-      <div style={{ display: "flex", gap: 4, marginBottom: "var(--space-5)" }}>
+  const controls = (
+    <div style={{ display: "flex", gap: "var(--space-4)" }}>
+      <div style={{ display: "flex", gap: 4 }}>
+        {FREQS.map((x) => (
+          <Button key={x.key} variant="range-toggle" active={freq === x.key} onClick={() => setFreq(x.key)}>{x.label}</Button>
+        ))}
+      </div>
+      <div style={{ display: "flex", gap: 4 }}>
         {PERIODS.map((p) => (
           <Button key={p.key} variant="range-toggle" active={period === p.key} onClick={() => setPeriod(p.key)}>{p.label}</Button>
         ))}
       </div>
+    </div>
+  );
 
-      {(atrLoading || dorLoading) && !atr && !dor && <StateMessage kind="loading" />}
-      {atrError && <StateMessage kind="error">Could not load ATR data.</StateMessage>}
-      {dorError && <StateMessage kind="error">Could not load the return distribution.</StateMessage>}
+  return (
+    <Page>
+      <PageHeader
+        title={`${asset.label && asset.label !== "—" ? `${asset.label} ` : ""}Realized Vol`}
+        actions={<AssetSelector label="Asset" baskets={baskets ?? []} selection={asset} onChange={setAsset} />}
+      />
+      <Tabs tabs={TABS} active={tab} onChange={setTab} />
 
-      {(atr || hasDor) && (
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: "var(--space-3)", marginBottom: "var(--space-5)" }}>
-          <KpiCard label="ATR (14W)" formatted={pct(atr?.current)} caption="of price" />
-          <KpiCard label={`${freq === "daily" ? "Daily" : "Weekly"} σ`} formatted={pct(dor?.stats?.stdev)} caption={dor?.stats?.count ? `${dor.stats.count} ${unit}s` : undefined} />
-          <KpiCard label={`Up ${unit}s`} formatted={pct(up?.freq_pct, 0)} caption={up && dor?.stats?.count ? `${up.count} of ${dor.stats.count}` : undefined} />
-          <KpiCard
-            label={`Worst / best ${unit}`}
-            formatted={`${fmtPct(dor?.stats?.min, 1)} / ${fmtPct(dor?.stats?.max, 1)}`}
-          />
-        </div>
+      {tab === "distribution" && (
+        <DistributionTab key={`${asset.type}:${asset.id}:${period}:${freq}`} query={dist} f={f} period={period} asset={asset} controls={controls} />
       )}
-
-      {atr && (
-        <Panel title="Average true range (14W), % of price">
-          {atrSliced.dates.length > 0 ? (
-            <LineChart dates={atrSliced.dates} datasets={[{ dates: atrSliced.dates, data: atrSliced.values, borderColor: "#3b82f6", borderWidth: 1.5, label: "ATR %" }]} height={300} />
-          ) : (
-            <StateMessage>{atr.dates.length ? "Not enough price history for this timeframe." : "Not enough OHLC history to compute ATR for this asset."}</StateMessage>
-          )}
-        </Panel>
-      )}
-
-      {hasDor && (
-        <>
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(460px, 1fr))", gap: "var(--space-5)" }}>
-            <Panel
-              style={{ minWidth: 0 }}
-              title={`${freq === "daily" ? "Daily" : "Weekly"} returns`}
-              titleExtra={<InfoTip text={`Click a bar to mark the ${unit}s with that return in the price chart.`} />}
-              actions={FREQS.map((f) => (
-                <Button key={f.key} variant="range-toggle" active={freq === f.key} onClick={() => setFreq(f.key)}>{f.label}</Button>
-              ))}
-            >
-              <DistributionHistogram
-                values={dor.returns?.values ?? []}
-                dates={dor.returns?.dates}
-                format={(v) => `${(v * 100).toFixed(0)}%`}
-                marker={dor.returns?.values?.length ? { value: dor.returns.values.at(-1), label: `Latest ${fmtPct(dor.returns.values.at(-1), 1)}` } : undefined}
-                selected={selectedBin}
-                onSelect={setSelectedBin}
-                height={250}
-              />
-            </Panel>
-            <Panel
-              style={{ minWidth: 0 }}
-              title="Price"
-              titleExtra={selectedBin && (
-                <span style={{ fontSize: 12, color: "var(--caution)" }}>{selectedBin.count} {unit}{selectedBin.count === 1 ? "" : "s"} marked</span>
-              )}
-            >
-              {dor.prices?.dates?.length > 0 ? (
-                <LineChart
-                  dates={dor.prices.dates}
-                  datasets={[{ dates: dor.prices.dates, data: dor.prices.values, borderColor: "#3b82f6", borderWidth: 1.5, label: asset.label }]}
-                  markers={priceMarkers}
-                  height={270}
-                />
-              ) : (
-                <StateMessage>Not enough price history for this timeframe.</StateMessage>
-              )}
-            </Panel>
-          </div>
-
-          <Panel title="Statistics">
-            <Tabs tabs={STAT_TABS} active={statTab} onChange={setStatTab} />
-            {statTab === "summary" && <SummaryStats stats={dor.stats} unit={unit} />}
-            {statTab === "normal" && (
-              <DataTable
-                autoWidth
-                rowKey="sigma"
-                rows={dor.normal_check}
-                columns={[
-                  { key: "sigma", label: "σ", format: (v) => `${v}σ` },
-                  { key: "lower", label: "Lower", numeric: true, format: (v) => pct(v) },
-                  { key: "upper", label: "Upper", numeric: true, format: (v) => pct(v) },
-                  { key: "actual_pct", label: "Actual", numeric: true, format: (v) => pct(v) },
-                  { key: "normal_pct", label: "Normal", numeric: true, format: (v) => pct(v) },
-                ]}
-              />
-            )}
-            {statTab === "updown" && (
-              <DataTable
-                autoWidth
-                rowKey="label"
-                rows={[["Up", dor.breakdown.positive], ["Down", dor.breakdown.negative], ["Flat", dor.breakdown.zero]].map(([label, g]) => ({ label, ...g }))}
-                columns={[
-                  { key: "label", label: "" },
-                  { key: "avg", label: "Avg return", numeric: true, format: (v) => pct(v) },
-                  { key: "count", label: `${unit[0].toUpperCase()}${unit.slice(1)}s`, numeric: true },
-                  { key: "freq_pct", label: "Share", numeric: true, format: (v) => pct(v) },
-                  { key: "freq_adjusted", label: "Weighted", numeric: true, format: (v) => pct(v) },
-                ]}
-              />
-            )}
-            {statTab === "percentiles" && (
-              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(120px, 1fr))", gap: "var(--space-2) var(--space-5)" }}>
-                {dor.percentiles.map((r) => (
-                  <StatCell key={r.p} label={`P${r.p}`} value={pct(r.value)} color={signColor(r.value)} />
-                ))}
-              </div>
-            )}
-          </Panel>
-        </>
-      )}
-
-      {dor && dor.bins?.length === 0 && !dorLoading && <StateMessage>Not enough return history for this asset and timeframe.</StateMessage>}
+      {tab === "atr" && <AtrTab query={atr} f={f} period={period} asset={asset} controls={controls} />}
     </Page>
   );
 }
 
-function SummaryStats({ stats: s, unit }) {
-  const items = [
-    ["Mean", pct(s.mean)], ["Median", pct(s.median)], ["Std dev", pct(s.stdev)], ["Std error", pct(s.std_error)],
-    ["Skewness", fmtNum(s.skewness)], ["Kurtosis", fmtNum(s.kurtosis)], ["Min", pct(s.min)], ["Max", pct(s.max)],
-    ["Range", pct(s.range)], ["Sum", pct(s.sum)], ["Variance", fmtNum(s.variance, 5)], [`${unit[0].toUpperCase()}${unit.slice(1)}s`, s.count ?? "—"],
-  ];
+/** Histogram + statistics, and the price chart marking the periods of a clicked bin. */
+function DistributionTab({ query, f, period, asset, controls }) {
+  const { data, isLoading, isError } = query;
+  const [selectedBin, setSelectedBin] = useState(null);
+  const markers = useMemo(
+    () => (selectedBin?.dates ?? []).map((d) => ({ time: d, position: "inBar", color: "var(--caution)", shape: "circle" })),
+    [selectedBin],
+  );
+
+  if (isError) return <StateMessage kind="error">Could not load the return distribution.</StateMessage>;
+  if (isLoading || !data) return <StateMessage kind="loading" />;
+
+  const values = data.returns?.values ?? [];
+  const dates = data.returns?.dates;
+  const latest = values.at(-1);
+  const periodLabel = PERIODS.find((p) => p.key === period).label;
+
   return (
-    <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(160px, 1fr))", gap: "var(--space-3) var(--space-5)" }}>
-      {items.map(([label, value]) => <StatCell key={label} label={label} value={value} />)}
-    </div>
+    <>
+      <Panel
+        title={`${f.label} returns, ${periodLabel}`}
+        titleExtra={<InfoTip text={`Click a bar to mark its ${f.unit}s in the price chart below.`} />}
+        actions={controls}
+      >
+        {values.length < 3 ? (
+          <StateMessage>Not enough return history for this asset and timeframe.</StateMessage>
+        ) : (
+          <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) 300px", gap: "var(--space-6)" }}>
+            <DistributionHistogram
+              values={values}
+              dates={dates}
+              format={(v) => `${(v * 100).toFixed(0)}%`}
+              marker={latest != null ? { value: latest, label: `Latest ${fmtPct(latest, 1)}` } : undefined}
+              selected={selectedBin}
+              onSelect={setSelectedBin}
+              height={380}
+            />
+            <DistributionStats values={values} dates={dates} format={fmtR} periodLabel={f.unit} />
+          </div>
+        )}
+      </Panel>
+
+      {data.prices?.dates?.length > 0 && (
+        <Panel
+          title="Price"
+          titleExtra={selectedBin && (
+            <span style={{ display: "inline-flex", alignItems: "center", gap: 8, fontSize: 12, color: "var(--caution)" }}>
+              {selectedBin.count} {f.unit}{selectedBin.count === 1 ? "" : "s"} marked
+              <button
+                type="button"
+                onClick={() => setSelectedBin(null)}
+                style={{ background: "none", border: "none", padding: 0, cursor: "pointer", fontSize: 12, color: "var(--text-secondary)" }}
+              >
+                Clear
+              </button>
+            </span>
+          )}
+        >
+          <LineChart
+            dates={data.prices.dates}
+            datasets={[{ dates: data.prices.dates, data: data.prices.values, borderColor: "var(--chart-1)", borderWidth: 1.5, label: asset.label }]}
+            markers={markers}
+            height={300}
+          />
+        </Panel>
+      )}
+    </>
   );
 }
 
-function StatCell({ label, value, color }) {
+/** ATR % over time (price above it for single tickers), where today sits in its range, stop distances. */
+function AtrTab({ query, f, period, asset, controls }) {
+  const { data, isLoading, isError } = query;
+
+  const view = useMemo(() => {
+    if (!data?.dates?.length) return null;
+    const sel = PERIODS.find((p) => p.key === period);
+    let start = 0;
+    if (sel?.days) {
+      const from = new Date(data.dates.at(-1));
+      from.setDate(from.getDate() - sel.days);
+      start = Math.max(0, data.dates.findIndex((d) => d >= from.toISOString().slice(0, 10)));
+    }
+    const dates = data.dates.slice(start);
+    const atr = data.values.slice(start);
+    const closes = data.closes?.slice(start) ?? null;
+
+    const valid = atr.filter((v) => v != null);
+    const sorted = [...valid].sort((a, b) => a - b);
+    const current = data.values.at(-1);
+    const lastClose = closes?.filter((v) => v != null).at(-1) ?? null;
+    const minIdx = atr.indexOf(sorted[0]), maxIdx = atr.indexOf(sorted.at(-1));
+    return {
+      dates, atr, closes, current, lastClose,
+      median: sorted.length ? sorted[Math.floor((sorted.length - 1) / 2)] : null,
+      rank: current != null && sorted.length ? Math.round((sorted.filter((v) => v <= current).length / sorted.length) * 100) : null,
+      min: { value: sorted[0], date: dates[minIdx] },
+      max: { value: sorted.at(-1), date: dates[maxIdx] },
+    };
+  }, [data, period]);
+
+  const charts = useMemo(() => {
+    if (!view) return null;
+    return {
+      atr: [{
+        dates: view.dates, data: view.atr.map((v) => (v == null ? null : v * 100)),
+        label: `ATR ${f.atr} %`, borderColor: "var(--chart-3)", borderWidth: 1.5,
+      }],
+      price: view.closes && [{ dates: view.dates, data: view.closes, label: asset.label, borderColor: "var(--chart-1)", borderWidth: 1.5 }],
+    };
+  }, [view, f.atr, asset.label]);
+
+  if (isError) return <StateMessage kind="error">Could not load ATR data.</StateMessage>;
+  if (isLoading || !data) return <StateMessage kind="loading" />;
+  if (!view) return <StateMessage>Not enough OHLC history to compute ATR for this asset.</StateMessage>;
+
+  const pct = (v) => (v == null ? "—" : fmtPct(v, 2, { sign: false }));
+  const atrPrice = view.current != null && view.lastClose != null ? view.current * view.lastClose : null;
+
   return (
-    <div style={{ display: "flex", justifyContent: "space-between", gap: "var(--space-3)", padding: "6px 0", borderBottom: "1px solid var(--border)", fontSize: 12.5 }}>
-      <span style={{ color: "var(--text-secondary)" }}>{label}</span>
-      <span style={{ fontFamily: "var(--font-family-mono)", fontVariantNumeric: "tabular-nums", color: color ?? "var(--text-primary)" }}>{value}</span>
-    </div>
+    <Panel
+      title={`Average true range ${f.atr}, % of price`}
+      titleExtra={<InfoTip text={`Mean of the last 14 ${f.unit}ly true ranges (high–low, including gaps from the previous close), divided by the close. Baskets use the weighted ATR % of their holdings.`} />}
+      actions={controls}
+    >
+      <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) 300px", gap: "var(--space-6)" }}>
+        <div style={{ minWidth: 0 }}>
+          <LineChart
+            dates={view.dates}
+            datasets={charts.atr}
+            referenceLine={view.median != null ? view.median * 100 : undefined}
+            priceFormatter={atrAxis}
+            height={charts.price ? 240 : 380}
+          />
+          {charts.price && (
+            <div style={{ marginTop: "var(--space-4)" }}>
+              <LineChart dates={view.dates} datasets={charts.price} height={240} />
+            </div>
+          )}
+        </div>
+        <div style={{ fontSize: 12.5, fontVariantNumeric: "tabular-nums" }}>
+          <StatSection title={`ATR ${f.atr}`}>
+            <StatRow label="Latest" value={pct(view.current)} />
+            {atrPrice != null && <StatRow label="In price" value={fmtPrice(atrPrice)} />}
+            <StatRow label="Percentile in period" value={view.rank == null ? "—" : ordinal(view.rank)} />
+            <StatRow label="Median (dashed)" value={pct(view.median)} />
+            <StatRow label="Low" value={`${pct(view.min.value)} · ${view.min.date ?? ""}`} />
+            <StatRow label="High" value={`${pct(view.max.value)} · ${view.max.date ?? ""}`} />
+          </StatSection>
+          {atrPrice != null && (
+            <StatSection title="Stop distance" extra={`below ${fmtPrice(view.lastClose)}`}>
+              {STOP_MULTIPLES.map((m) => (
+                <StatRow
+                  key={m}
+                  label={`${m}× ATR`}
+                  value={`${fmtPrice(view.lastClose - m * atrPrice)} · ${fmtPct(-m * view.current, 1)}`}
+                />
+              ))}
+            </StatSection>
+          )}
+        </div>
+      </div>
+    </Panel>
   );
 }

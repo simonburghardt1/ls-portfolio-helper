@@ -12,6 +12,7 @@ Plan: kit first → one template per page type → roll out in batches by type, 
 |---|---|---|
 | Analysis tool | Seasonality | ✅ reference page (kit + Restraint) |
 | | Single-stock Volatility, Correlation, Beta | ✅ kit; Correlation/Beta share `RollingWindows` (KPI cards = line toggles) |
+| | Realized Vol (rework 2026-11-24) | ✅ two tabs sharing one Daily/Weekly + period control: Return distribution (`DistributionHistogram` + `DistributionStats`, clickable bins mark the price chart) and Average true range (ATR % with dashed median, price chart below, ATR column with percentile in period and 1–3× ATR stop distances); `/api/volatility/atr` takes `freq` (14D/14W) and returns bar `closes` for single tickers; KPI cards and the old statistics tabs are gone |
 | | Single-stock Regime | ✅ new (2026-11-24): Basket regime methodology on one stock, breadth replaced by Sector Strength (SPDR sector ETF/SPY vs. 10W MA); `RegimeChart` + Components table (score, re-weighted weight, contribution, inputs) + live IV snapshot; `GET /api/stocks/{ticker}/regime` (services/stock_regime.py, 6h in-memory cache, stocks only) |
 | | Portfolio Volatility & Correlation, Portfolio Beta | ✅ kit; shared `PortfolioPicker`, matrices/statistics behind tabs |
 | List / detail | Basket detail | ✅ header + menus, chart in Panel, StateMessage, shared format helpers; chart colours as CSS vars (LineChart/RegimeChart resolve them via lib/cssColor) |

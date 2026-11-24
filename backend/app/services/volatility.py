@@ -58,31 +58,34 @@ def _true_range(df_ohlc: pd.DataFrame) -> pd.Series:
     ], axis=1).max(axis=1)
 
 
-def _atr_pct(df_ohlc: pd.DataFrame, window: int = ATR_WINDOW) -> pd.Series:
+def _bars(df_ohlc: pd.DataFrame, freq: str = "weekly") -> pd.DataFrame:
+    """Daily OHLC as is, or resampled to weekly bars."""
+    if df_ohlc.empty or freq == "daily":
+        return df_ohlc.dropna()
+    return df_ohlc.resample("W").agg({"High": "max", "Low": "min", "Close": "last"}).dropna()
+
+
+def _atr_pct(df_ohlc: pd.DataFrame, window: int = ATR_WINDOW, freq: str = "weekly") -> pd.Series:
     """Average True Range as a % of Close (ATR / Close) — normalizes across price levels
     so constituents of very different share prices can be weight-averaged meaningfully.
-    Resamples daily OHLC to weekly bars first (matching compute_return_distribution's
-    weekly-return convention — the two sections of this page previously disagreed on
-    their base frequency) — a 14-*week* ATR, the standard convention for a weekly chart,
-    not a codebase-specific choice."""
-    if df_ohlc.empty:
+    Weekly: daily OHLC resampled to weekly bars, a 14-week ATR (matching the weekly return
+    distribution). Daily: the classic 14-day ATR on the daily bars."""
+    bars = _bars(df_ohlc, freq)
+    if bars.empty:
         return pd.Series(dtype=float)
-    weekly = df_ohlc.resample("W").agg({"High": "max", "Low": "min", "Close": "last"}).dropna()
-    if weekly.empty:
-        return pd.Series(dtype=float)
-    tr = _true_range(weekly)
+    tr = _true_range(bars)
     atr = tr.rolling(window).mean()
-    return (atr / weekly["Close"]).dropna()
+    return (atr / bars["Close"]).dropna()
 
 
 def _fetch_start() -> str:
     return (datetime.now(timezone.utc).date() - timedelta(days=365 * FETCH_YEARS)).isoformat()
 
 
-def _weighted_atr(tickers: list[str], weights: dict[str, float]) -> pd.Series:
+def _weighted_atr(tickers: list[str], weights: dict[str, float], freq: str = "weekly") -> pd.Series:
     start = _fetch_start()
     with ThreadPoolExecutor(max_workers=min(len(tickers), 8)) as pool:
-        atrs = list(pool.map(lambda t: _atr_pct(_download_ohlc(t, start)).rename(t), tickers))
+        atrs = list(pool.map(lambda t: _atr_pct(_download_ohlc(t, start), freq=freq).rename(t), tickers))
     atrs = [s for s in atrs if not s.empty]
     if not atrs:
         return pd.Series(dtype=float)
@@ -96,11 +99,16 @@ def _weighted_atr(tickers: list[str], weights: dict[str, float]) -> pd.Series:
     return (df * weight_vec).sum(axis=1) / total_w
 
 
-def compute_atr_series(db: Session, asset_type: str, asset_id: str) -> dict:
-    empty = {"dates": [], "values": [], "current": None}
+def compute_atr_series(db: Session, asset_type: str, asset_id: str, freq: str = "weekly") -> dict:
+    """ATR % of price per bar (weekly 14W or daily 14D). Single tickers also get the bar
+    closes, so the page can show the ATR in price terms; baskets/HBM have no real price."""
+    empty = {"dates": [], "values": [], "current": None, "closes": None}
+    closes = None
 
     if asset_type in ("stock", "commodity", "etf"):
-        series = _atr_pct(_download_ohlc(asset_id, _fetch_start()))
+        ohlc = _download_ohlc(asset_id, _fetch_start())
+        series = _atr_pct(ohlc, freq=freq)
+        closes = _bars(ohlc, freq)["Close"] if not ohlc.empty else None
     elif asset_type == "basket":
         today = datetime.now(timezone.utc).date()
         constituents = basket_repo.get_effective_constituents(db, int(asset_id), as_of=today)
@@ -108,7 +116,7 @@ def compute_atr_series(db: Session, asset_type: str, asset_id: str) -> dict:
             return empty
         tickers = [c.ticker for c in constituents]
         weights = {c.ticker: c.weight for c in constituents}
-        series = _weighted_atr(tickers, weights)
+        series = _weighted_atr(tickers, weights, freq)
     elif asset_type == "hbm":
         holdings = hbm_service.get_holdings(db, None)
         rows = holdings.get("rows", [])
@@ -116,7 +124,7 @@ def compute_atr_series(db: Session, asset_type: str, asset_id: str) -> dict:
             return empty
         tickers = [r["ticker"] for r in rows]
         weights = {r["ticker"]: r["weight"] for r in rows}
-        series = _weighted_atr(tickers, weights)
+        series = _weighted_atr(tickers, weights, freq)
     else:
         return empty
 
@@ -126,7 +134,9 @@ def compute_atr_series(db: Session, asset_type: str, asset_id: str) -> dict:
     dates = [d.strftime("%Y-%m-%d") for d in series.index]
     values = [round(float(v), 4) if pd.notna(v) else None for v in series]
     current = values[-1] if values else None
-    return {"dates": dates, "values": values, "current": current}
+    if closes is not None:
+        closes = [round(float(v), 4) if pd.notna(v) else None for v in closes.reindex(series.index)]
+    return {"dates": dates, "values": values, "current": current, "closes": closes}
 
 
 def _bin_edges(mean: float, stdev: float) -> list[float]:
