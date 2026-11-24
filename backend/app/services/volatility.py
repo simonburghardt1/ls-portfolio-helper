@@ -220,13 +220,23 @@ def _breakdown(returns: pd.Series) -> dict:
 
 
 def compute_return_distribution(db: Session, asset_type: str, asset_id: str, window: str, freq: str = "weekly") -> dict:
+    return distribution_from_close(get_price_series(db, asset_type, asset_id, _fetch_start()), window, freq)
+
+
+def distribution_from_close(close: pd.Series, window: str, freq: str = "weekly") -> dict:
+    """Return distribution of any daily close/value series (an asset, a portfolio's value)."""
     empty = {"bins": [], "stats": {}, "normal_check": [], "percentiles": [], "breakdown": {}, "prices": {"dates": [], "values": []}}
 
-    close = get_price_series(db, asset_type, asset_id, _fetch_start())
     if close.empty:
         return empty
 
-    prices = close.dropna() if freq == "daily" else close.resample("W").last().dropna()
+    close = close.dropna()
+    if freq == "daily":
+        prices = close
+    else:
+        # Weekly bars dated by their last trading day (not the week's Sunday, which for the
+        # running week lies in the future)
+        prices = close.groupby(close.index.to_period("W")).tail(1)
     returns = prices.pct_change().dropna()
     if returns.empty:
         return empty

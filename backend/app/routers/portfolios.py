@@ -4,7 +4,7 @@ Portfolio CRUD endpoints.
 Portfolios are named collections of positions (ticker, side, weight) stored
 in PostgreSQL. They can be loaded into the Backtester from the frontend.
 """
-from datetime import datetime, timezone
+from datetime import datetime, timezone, timedelta
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
@@ -14,7 +14,11 @@ from app.db.session import get_db
 from app.models.user import User
 from app.services.auth import get_current_user
 from app.models.portfolio import Portfolio
-from app.services.portfolio import resolve_and_validate_tickers, compute_portfolio_beta, compute_portfolio_summaries
+from app.services.portfolio import (
+    resolve_and_validate_tickers, compute_portfolio_beta, compute_portfolio_summaries,
+    portfolio_value_series, MissingPriceData,
+)
+from app.services.volatility import distribution_from_close, WINDOW_WEEKS, FREQS, FETCH_YEARS
 from app.services.track_record import compute_volatility
 
 router = APIRouter(prefix="/api/portfolios", tags=["portfolios"])
@@ -198,3 +202,26 @@ async def portfolio_volatility(portfolio_id: int, weeks: int = 52, db: Session =
     weights = [w / gross for w in weights]
 
     return await compute_volatility(tickers, weights, allocations=None, weeks=weeks)
+
+
+@router.get("/{portfolio_id}/distribution")
+def portfolio_distribution(
+    portfolio_id: int, window: str = "1y", freq: str = "daily",
+    db: Session = Depends(get_db), user: User = Depends(get_current_user),
+):
+    """Return distribution of a saved portfolio's value (same shape as /api/volatility/distribution)."""
+    if window not in WINDOW_WEEKS:
+        raise HTTPException(status_code=400, detail=f"window must be one of {list(WINDOW_WEEKS)}")
+    if freq not in FREQS:
+        raise HTTPException(status_code=400, detail=f"freq must be one of {list(FREQS)}")
+    portfolio = _owned_portfolio(db, user, portfolio_id)
+    if not portfolio:
+        raise HTTPException(status_code=404, detail="Portfolio not found.")
+    if not portfolio.positions:
+        raise HTTPException(status_code=400, detail="Portfolio has no positions.")
+    start = (datetime.now(timezone.utc).date() - timedelta(days=365 * FETCH_YEARS)).isoformat()
+    try:
+        value = portfolio_value_series(portfolio.positions, start)
+    except MissingPriceData as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    return distribution_from_close(value, window, freq)

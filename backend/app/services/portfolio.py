@@ -663,6 +663,49 @@ def _compute_regime_scaled_returns(
     return result
 
 
+# ── Portfolio value series (Distribution of Returns page) ────────────────────────
+
+_VALUE_TTL_S = 15 * 60
+_value_cache: dict[tuple, tuple[float, pd.Series]] = {}
+
+
+class MissingPriceData(ValueError):
+    def __init__(self, tickers: list[str]):
+        super().__init__(f"No price data for: {', '.join(tickers)}")
+        self.tickers = tickers
+
+
+def portfolio_value_series(positions: list[dict], start: str) -> pd.Series:
+    """Daily value of the static book (weights reset daily, shorts negative — the same
+    construction as the backtest and the overview cards), indexed to 100. History starts
+    where every ticker has prices, so the youngest ticker limits it. Cached 15 minutes per
+    position set, so switching daily/weekly or the window doesn't download again."""
+    key = (start, tuple(sorted((p["ticker"].upper(), p["side"], float(p["weight"])) for p in positions)))
+    now = time.time()
+    hit = _value_cache.get(key)
+    if hit and now - hit[0] < _VALUE_TTL_S:
+        return hit[1]
+
+    tickers = sorted({p["ticker"].upper() for p in positions})
+    prices = download_prices_chunked(tickers, start)
+    missing = [t for t in tickers if t not in prices.columns]
+    if missing:
+        raise MissingPriceData(missing)
+
+    returns = prices[tickers].pct_change().iloc[1:].dropna()
+    if returns.empty:
+        return pd.Series(dtype=float)
+    port = sum(returns[p["ticker"].upper()] * float(p["weight"]) * (1 if p["side"] == "long" else -1) for p in positions)
+    value = (1 + port).cumprod() * 100
+    # Anchor at 100 the day before the first return
+    first = prices[tickers].dropna().index[0]
+    value = pd.concat([pd.Series([100.0], index=[first]), value])
+    value = value[~value.index.duplicated(keep="first")]
+
+    _value_cache[key] = (now, value)
+    return value
+
+
 # ── Portfolio overview cards ─────────────────────────────────────────────────────
 
 _SUMMARY_TTL_S = 15 * 60

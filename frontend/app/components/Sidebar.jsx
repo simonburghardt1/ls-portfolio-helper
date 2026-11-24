@@ -69,7 +69,7 @@ const NAV = [
         label: "Portfolio",
         items: [
           { label: "Portfolios",               href: "/portfolio" },
-          { label: "Distribution of Returns",  href: "/portfolio/distribution-of-returns", soon: true },
+          { label: "Distribution of Returns",  href: "/portfolio/distribution-of-returns" },
           { label: "Backtesting",              href: "/portfolio/backtesting" },
           { label: "Volatility & Correlation", href: "/portfolio/risk/volatility" },
           { label: "Beta",                     href: "/portfolio/risk/beta" },

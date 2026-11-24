@@ -7,27 +7,13 @@ import { fmtPct } from "@/app/lib/format";
 import Page from "@/app/components/Page";
 import PageHeader from "@/app/components/PageHeader";
 import Panel from "@/app/components/Panel";
-import Button from "@/app/components/Button";
 import Tabs from "@/app/components/Tabs";
 import InfoTip from "@/app/components/InfoTip";
 import LineChart from "@/app/components/LineChart";
-import DistributionHistogram from "@/app/components/DistributionHistogram";
-import DistributionStats, { StatSection, StatRow } from "@/app/components/DistributionStats";
+import { StatSection, StatRow } from "@/app/components/DistributionStats";
+import ReturnDistribution, { PERIODS, FREQS, FreqPeriodControls } from "@/app/components/ReturnDistribution";
 import AssetSelector from "@/app/components/AssetSelector";
 import StateMessage from "@/app/components/StateMessage";
-
-// One period and one frequency drive both tabs
-const PERIODS = [
-  { key: "1y", label: "1Y", days: 365 },
-  { key: "3y", label: "3Y", days: 1095 },
-  { key: "5y", label: "5Y", days: 1825 },
-  { key: "max", label: "Max", days: null },
-];
-
-const FREQS = [
-  { key: "daily", label: "Daily", unit: "day", atr: "14D" },
-  { key: "weekly", label: "Weekly", unit: "week", atr: "14W" },
-];
 
 const TABS = [
   { key: "distribution", label: "Return Distribution" },
@@ -36,7 +22,6 @@ const TABS = [
 
 const STOP_MULTIPLES = [1, 1.5, 2, 3];
 
-const fmtR = (v) => fmtPct(v, 2);
 const atrAxis = (v) => `${v.toFixed(1)}%`;
 const fmtPrice = (v) => (v == null ? "—" : v.toFixed(2));
 const ordinal = (n) => `${n}${["th", "st", "nd", "rd"][n % 100 > 10 && n % 100 < 14 ? 0 : n % 10 < 4 ? n % 10 : 0] ?? "th"}`;
@@ -66,20 +51,7 @@ export default function VolatilityPage() {
     placeholderData: (prev) => prev,
   });
 
-  const controls = (
-    <div style={{ display: "flex", gap: "var(--space-4)" }}>
-      <div style={{ display: "flex", gap: 4 }}>
-        {FREQS.map((x) => (
-          <Button key={x.key} variant="range-toggle" active={freq === x.key} onClick={() => setFreq(x.key)}>{x.label}</Button>
-        ))}
-      </div>
-      <div style={{ display: "flex", gap: 4 }}>
-        {PERIODS.map((p) => (
-          <Button key={p.key} variant="range-toggle" active={period === p.key} onClick={() => setPeriod(p.key)}>{p.label}</Button>
-        ))}
-      </div>
-    </div>
-  );
+  const controls = <FreqPeriodControls freq={freq} onFreq={setFreq} period={period} onPeriod={setPeriod} />;
 
   return (
     <Page>
@@ -97,73 +69,20 @@ export default function VolatilityPage() {
   );
 }
 
-/** Histogram + statistics, and the price chart marking the periods of a clicked bin. */
+/** Histogram + statistics and the price chart marking the periods of a clicked bin. */
 function DistributionTab({ query, f, period, asset, controls }) {
   const { data, isLoading, isError } = query;
-  const [selectedBin, setSelectedBin] = useState(null);
-  const markers = useMemo(
-    () => (selectedBin?.dates ?? []).map((d) => ({ time: d, position: "inBar", color: "var(--caution)", shape: "circle" })),
-    [selectedBin],
-  );
-
   if (isError) return <StateMessage kind="error">Could not load the return distribution.</StateMessage>;
   if (isLoading || !data) return <StateMessage kind="loading" />;
-
-  const values = data.returns?.values ?? [];
-  const dates = data.returns?.dates;
-  const latest = values.at(-1);
-  const periodLabel = PERIODS.find((p) => p.key === period).label;
-
   return (
-    <>
-      <Panel
-        title={`${f.label} returns, ${periodLabel}`}
-        titleExtra={<InfoTip text={`Click a bar to mark its ${f.unit}s in the price chart below.`} />}
-        actions={controls}
-      >
-        {values.length < 3 ? (
-          <StateMessage>Not enough return history for this asset and timeframe.</StateMessage>
-        ) : (
-          <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) 300px", gap: "var(--space-6)" }}>
-            <DistributionHistogram
-              values={values}
-              dates={dates}
-              format={(v) => `${(v * 100).toFixed(0)}%`}
-              marker={latest != null ? { value: latest, label: `Latest ${fmtPct(latest, 1)}` } : undefined}
-              selected={selectedBin}
-              onSelect={setSelectedBin}
-              height={380}
-            />
-            <DistributionStats values={values} dates={dates} format={fmtR} periodLabel={f.unit} />
-          </div>
-        )}
-      </Panel>
-
-      {data.prices?.dates?.length > 0 && (
-        <Panel
-          title="Price"
-          titleExtra={selectedBin && (
-            <span style={{ display: "inline-flex", alignItems: "center", gap: 8, fontSize: 12, color: "var(--caution)" }}>
-              {selectedBin.count} {f.unit}{selectedBin.count === 1 ? "" : "s"} marked
-              <button
-                type="button"
-                onClick={() => setSelectedBin(null)}
-                style={{ background: "none", border: "none", padding: 0, cursor: "pointer", fontSize: 12, color: "var(--text-secondary)" }}
-              >
-                Clear
-              </button>
-            </span>
-          )}
-        >
-          <LineChart
-            dates={data.prices.dates}
-            datasets={[{ dates: data.prices.dates, data: data.prices.values, borderColor: "var(--chart-1)", borderWidth: 1.5, label: asset.label }]}
-            markers={markers}
-            height={300}
-          />
-        </Panel>
-      )}
-    </>
+    <ReturnDistribution
+      data={data}
+      freqLabel={f.label}
+      unit={f.unit}
+      periodLabel={PERIODS.find((p) => p.key === period).label}
+      controls={controls}
+      priceLabel={asset.label}
+    />
   );
 }
 
