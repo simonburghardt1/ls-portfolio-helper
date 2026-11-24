@@ -16,25 +16,37 @@ const SELECT_STYLE = {
   color: "#e5e7eb", fontSize: 13, padding: "6px 10px", cursor: "pointer", width: 220,
 };
 
+// A typed ticker is applied on Enter or when the field loses focus, not on every keystroke
+// (so "N", "NB", "NBI" don't each trigger a load).
 export default function AssetSelector({ label, baskets, selection, onChange }) {
   const [mode, setMode] = useState(selection.type === "stock" ? "ticker" : "basket");
   const [tickerText, setTickerText] = useState(selection.type === "stock" ? selection.id : "");
+
+  // Follow a selection changed from outside (e.g. a remembered ticker)
+  const selKey = `${selection.type}:${selection.id}`;
+  const [prevSelKey, setPrevSelKey] = useState(selKey);
+  if (selKey !== prevSelKey) {
+    setPrevSelKey(selKey);
+    setMode(selection.type === "stock" ? "ticker" : "basket");
+    if (selection.type === "stock") setTickerText(selection.id);
+  }
+
+  function commitTicker() {
+    const t = tickerText.trim().toUpperCase();
+    if (!t) { if (selection.type === "stock") setTickerText(selection.id); return; }
+    setTickerText(t);
+    if (selection.type !== "stock" || t !== selection.id) onChange({ type: "stock", id: t, label: t });
+  }
 
   function handleModeChange(newMode) {
     setMode(newMode);
     if (newMode === "ticker") {
       const t = tickerText.trim().toUpperCase();
-      onChange({ type: "stock", id: t, label: t || "—" });
+      if (t) onChange({ type: "stock", id: t, label: t });
     } else if (baskets[0]) {
       const b = baskets[0];
       onChange({ type: b.id === -1 ? "hbm" : "basket", id: b.id, label: b.name });
     }
-  }
-
-  function handleTickerChange(e) {
-    const t = e.target.value;
-    setTickerText(t);
-    onChange({ type: "stock", id: t.trim().toUpperCase(), label: t.trim().toUpperCase() || "—" });
   }
 
   function handleBasketChange(e) {
@@ -58,7 +70,10 @@ export default function AssetSelector({ label, baskets, selection, onChange }) {
         <input
           type="text"
           value={tickerText}
-          onChange={handleTickerChange}
+          onChange={(e) => setTickerText(e.target.value)}
+          onBlur={commitTicker}
+          onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); commitTicker(); } }}
+          spellCheck={false}
           placeholder="e.g. AAPL"
           style={{ ...SELECT_STYLE, cursor: "text" }}
         />

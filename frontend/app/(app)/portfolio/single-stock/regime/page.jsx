@@ -2,7 +2,8 @@
 
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { api } from "@/app/lib/api";
+import { regimeQuery } from "@/app/lib/singleStockQueries";
+import { useStockSelection } from "@/app/store/stockSelectionStore";
 import { fmtPct, signColor } from "@/app/lib/format";
 import { scoreToRegime, lastNonNull, getCurrentRegimeInfo } from "@/app/lib/regime";
 import Page from "@/app/components/Page";
@@ -50,23 +51,24 @@ const fmtScore = (v) => (v == null ? "—" : `${v > 0 ? "+" : ""}${v.toFixed(2)}
 const fmtPrice = (v) => (v == null ? "—" : v.toFixed(2));
 
 export default function StockRegimePage() {
-  const [input, setInput] = useState("AAPL");
-  const [ticker, setTicker] = useState("AAPL");
+  const { lastStock, setAsset } = useStockSelection();
+  const ticker = lastStock.id;
+  const [input, setInput] = useState(ticker);
+  // Follow a ticker picked on another Single Stock page
+  const [prevTicker, setPrevTicker] = useState(ticker);
+  if (ticker !== prevTicker) { setPrevTicker(ticker); setInput(ticker); }
   const [period, setPeriod] = useState("1Y");
 
   const { data, isFetching, error } = useQuery({
-    queryKey: ["stock-regime", ticker],
-    queryFn: () => api.get(`/api/stocks/${encodeURIComponent(ticker)}/regime`),
+    ...regimeQuery(ticker),
     enabled: Boolean(ticker),
-    retry: false,
-    staleTime: 30 * 60 * 1000,
   });
   const current = data?.ticker === ticker ? data : null;
 
   function submit(e) {
     e.preventDefault();
     const t = input.trim().toUpperCase();
-    if (t) setTicker(t);
+    if (t) setAsset({ type: "stock", id: t, label: t });
   }
 
   const chart = useMemo(() => {

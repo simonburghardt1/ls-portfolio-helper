@@ -3,6 +3,8 @@
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@/app/lib/api";
+import { correlationQuery } from "@/app/lib/singleStockQueries";
+import { useStockSelection } from "@/app/store/stockSelectionStore";
 import { fmtPct, signColor } from "@/app/lib/format";
 import Page from "@/app/components/Page";
 import PageHeader from "@/app/components/PageHeader";
@@ -48,19 +50,14 @@ function rebase(dates, values, fromDate) {
 const fmtCorr = (v) => fmtPct(v, 1, { sign: false });
 
 export default function CorrelationPage() {
-  const [assetA, setAssetA] = useState({ type: "stock", id: "AAPL", label: "AAPL" });
-  const [assetB, setAssetB] = useState({ type: "stock", id: "MSFT", label: "MSFT" });
+  const { asset: assetA, corrB: assetB, setAsset: setAssetA, setCorrB: setAssetB } = useStockSelection();
   const [priceRange, setPriceRange] = useState("1y");
   const [priceMode, setPriceMode] = useState("prices");
 
   const { data: baskets } = useQuery({ queryKey: ["baskets"], queryFn: () => api.get("/api/baskets") });
 
   const { data: corr, isLoading, isError } = useQuery({
-    queryKey: ["correlation", assetA.type, assetA.id, assetB.type, assetB.id],
-    queryFn: () => api.get(
-      `/api/correlation?type_a=${assetA.type}&id_a=${encodeURIComponent(assetA.id)}` +
-      `&type_b=${assetB.type}&id_b=${encodeURIComponent(assetB.id)}`
-    ),
+    ...correlationQuery(assetA, assetB),
     enabled: Boolean(assetA.id && assetB.id),
   });
 

@@ -3,6 +3,8 @@
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@/app/lib/api";
+import { distributionQuery, atrQuery, DEFAULT_PERIOD, DEFAULT_FREQ } from "@/app/lib/singleStockQueries";
+import { useStockSelection } from "@/app/store/stockSelectionStore";
 import { fmtPct } from "@/app/lib/format";
 import Page from "@/app/components/Page";
 import PageHeader from "@/app/components/PageHeader";
@@ -27,26 +29,23 @@ const fmtPrice = (v) => (v == null ? "—" : v.toFixed(2));
 const ordinal = (n) => `${n}${["th", "st", "nd", "rd"][n % 100 > 10 && n % 100 < 14 ? 0 : n % 10 < 4 ? n % 10 : 0] ?? "th"}`;
 
 export default function VolatilityPage() {
-  const [asset, setAsset] = useState({ type: "stock", id: "AAPL", label: "AAPL" });
+  const { asset, setAsset } = useStockSelection();
   const [tab, setTab] = useState("distribution");
-  const [period, setPeriod] = useState("1y");
-  const [freq, setFreq] = useState("daily");
+  const [period, setPeriod] = useState(DEFAULT_PERIOD);
+  const [freq, setFreq] = useState(DEFAULT_FREQ);
   const f = FREQS.find((x) => x.key === freq);
 
   const { data: baskets } = useQuery({ queryKey: ["baskets"], queryFn: () => api.get("/api/baskets") });
   const ready = Boolean(asset.id);
-  const q = `asset_type=${asset.type}&asset_id=${encodeURIComponent(asset.id)}&freq=${freq}`;
 
   const dist = useQuery({
-    queryKey: ["volatility-distribution", asset.type, asset.id, period, freq],
-    queryFn: () => api.get(`/api/volatility/distribution?${q}&window=${period}`),
+    ...distributionQuery(asset, period, freq),
     enabled: ready && tab === "distribution",
     placeholderData: (prev) => prev,
   });
 
   const atr = useQuery({
-    queryKey: ["volatility-atr", asset.type, asset.id, freq],
-    queryFn: () => api.get(`/api/volatility/atr?${q}`),
+    ...atrQuery(asset, freq),
     enabled: ready && tab === "atr",
     placeholderData: (prev) => prev,
   });

@@ -1,8 +1,9 @@
 "use client";
 
-import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@/app/lib/api";
+import { betaQuery } from "@/app/lib/singleStockQueries";
+import { useStockSelection } from "@/app/store/stockSelectionStore";
 import { fmtNum } from "@/app/lib/format";
 import Page from "@/app/components/Page";
 import PageHeader from "@/app/components/PageHeader";
@@ -11,17 +12,12 @@ import RollingWindows from "@/app/components/RollingWindows";
 import StateMessage from "@/app/components/StateMessage";
 
 export default function BetaPage() {
-  const [asset, setAsset] = useState({ type: "stock", id: "AAPL", label: "AAPL" });
-  const [benchmark, setBenchmark] = useState({ type: "stock", id: "SPY", label: "SPY" });
+  const { asset, benchmark, setAsset, setBenchmark } = useStockSelection();
 
   const { data: baskets } = useQuery({ queryKey: ["baskets"], queryFn: () => api.get("/api/baskets") });
 
   const { data: beta, isLoading, isError } = useQuery({
-    queryKey: ["beta", asset.type, asset.id, benchmark.type, benchmark.id],
-    queryFn: () => api.get(
-      `/api/beta?asset_type=${asset.type}&asset_id=${encodeURIComponent(asset.id)}` +
-      `&benchmark_type=${benchmark.type}&benchmark_id=${encodeURIComponent(benchmark.id)}`
-    ),
+    ...betaQuery(asset, benchmark),
     enabled: Boolean(asset.id && benchmark.id),
   });
 
@@ -52,7 +48,7 @@ export default function BetaPage() {
           series={(k) => ({ dates: beta.windows[k].dates, data: beta.windows[k].values })}
           format={(v) => fmtNum(v)}
           referenceLine={1}
-          defaultActive={["1y", "5y"]}
+          defaultActive={["3m", "1y"]}
         />
       )}
     </Page>
