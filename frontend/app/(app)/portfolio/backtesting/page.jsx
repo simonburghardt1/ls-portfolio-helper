@@ -40,7 +40,13 @@ const PERIODS = ["1W", "1M", "3M", "6M", "12M"];
 // Trading days per window — same as backend services/portfolio.py summary_returns
 const TF_DAYS = { "1W": 5, "1M": 21, "3M": 63, "6M": 126, "12M": 252 };
 
-const COLORS = { portfolio: "#3b82f6", benchmark: "#f59e0b", compare: "#10b981", regime: "#a78bfa" };
+const COLORS = { portfolio: "#3b82f6", benchmark: "#f59e0b", compare: "#10b981", regime: "#a78bfa", alt: "#06b6d4" };
+
+const METHODS = { rebalanced: "Daily rebalanced", buyhold: "Buy & hold" };
+const METHOD_INFO =
+  "Daily rebalanced: back to the target weights every day. " +
+  "Buy & hold: bought at the target weights at the start of the period, then left to drift (each period in the returns table starts on its own first day).";
+const otherMethod = (m) => (m === "rebalanced" ? "buyhold" : "rebalanced");
 
 const pct = (v, dp = 2) => fmtPct(v, dp);
 
@@ -87,26 +93,64 @@ function summarize(positions) {
  * (= `days` daily returns), the same reference close the backend's period returns use — so the
  * 12M chart ends exactly at the 12M figure in the returns table.
  */
-function windowed(result, timeframe, compareResult) {
+function windowed(result, timeframe, compareResult, method, showAlt) {
   if (!result?.series) return null;
   const { dates, portfolio, benchmark, regime_adjusted } = result.series;
   const start = Math.max(0, dates.length - (TF_DAYS[timeframe] ?? 252) - 1);
   const d = dates.slice(start);
   const rebase = (arr) => arr.slice(start).map((v, _, a) => ((1 + v) / (1 + a[0]) - 1) * 100);
-  const port = rebase(portfolio);
+  const line = (m) => (m === "buyhold" ? buyHoldLine(result, d) : rebase(portfolio));
+  const port = line(method);
 
   let comparison = null;
   if (compareResult?.series) {
-    const map = Object.fromEntries(compareResult.series.dates.map((dt, i) => [dt, compareResult.series.portfolio[i]]));
-    const first = d.find((dt) => map[dt] != null);
-    if (first != null) comparison = d.map((dt) => (map[dt] != null ? ((1 + map[dt]) / (1 + map[first]) - 1) * 100 : null));
+    if (method === "buyhold") {
+      comparison = buyHoldLine(compareResult, d);
+    } else {
+      const map = Object.fromEntries(compareResult.series.dates.map((dt, i) => [dt, compareResult.series.portfolio[i]]));
+      const first = d.find((dt) => map[dt] != null);
+      if (first != null) comparison = d.map((dt) => (map[dt] != null ? ((1 + map[dt]) / (1 + map[first]) - 1) * 100 : null));
+    }
   }
 
   // Drawdown within the window (peak since the window start), not since the backtest start
   let peak = -Infinity;
-  const drawdown = port.map((v) => { const level = 1 + v / 100; peak = Math.max(peak, level); return (level / peak - 1) * 100; });
+  const drawdown = port.map((v) => { if (v == null) return null; const level = 1 + v / 100; peak = Math.max(peak, level); return (level / peak - 1) * 100; });
 
-  return { dates: d, portfolio: port, benchmark: rebase(benchmark), regime: regime_adjusted ? rebase(regime_adjusted) : null, comparison, drawdown };
+  return {
+    dates: d, portfolio: port, benchmark: rebase(benchmark), regime: regime_adjusted ? rebase(regime_adjusted) : null,
+    alt: showAlt ? line(otherMethod(method)) : null, comparison, drawdown,
+  };
+}
+
+/**
+ * Buy & hold in % along `dates`: bought at the target weights on the first of `dates` that the
+ * result has prices for, then left to drift: V = sum of sign * w * (P_t / P_start - 1).
+ */
+function buyHoldLine(result, dates) {
+  const { prices, positions } = result;
+  if (!prices?.dates || !positions?.length) return dates.map(() => null);
+  const idx = Object.fromEntries(prices.dates.map((dt, i) => [dt, i]));
+  const s0 = idx[dates.find((dt) => idx[dt] != null)];
+  if (s0 == null) return dates.map(() => null);
+  return dates.map((dt) => {
+    const i = idx[dt];
+    if (i == null) return null;
+    let v = 0;
+    for (const p of positions) {
+      const series = prices.series[p.ticker.toUpperCase()];
+      if (!series) continue;
+      v += (p.side === "short" ? -1 : 1) * Number(p.weight) * (series[i] / series[s0] - 1);
+    }
+    return v * 100;
+  });
+}
+
+/** Summary, risk metrics, contributions and daily rows of the chosen method. */
+function byMethod(result, method) {
+  if (!result) return null;
+  if (method === "buyhold" && result.buy_hold) return result.buy_hold;
+  return { summary: result.summary, risk_metrics: result.risk_metrics, contributions: result.contributions, daily: result.daily };
 }
 
 function tableRows(result, frequency) {
@@ -155,6 +199,8 @@ export default function BacktestingPage() {
   const [savedPortfolios, setSavedPortfolios] = useState([]);
   const [loadedId, setLoadedId] = useState(null);
 
+  const [method, setMethod] = useState("rebalanced"); // rebalanced | buyhold
+  const [showAlt, setShowAlt] = useState(false);      // the other method as a comparison line
   const [compare, setCompare] = useState(null); // { id, name, result }
   const [compareStatus, setCompareStatus] = useState("idle");
 
@@ -256,7 +302,7 @@ export default function BacktestingPage() {
       });
       const json = await res.json();
       if (!res.ok) { setErrors([json.detail || `Server error ${res.status}`]); setStatus("error"); return; }
-      setResult(json); setStatus("done");
+      setResult({ ...json, positions: cleanPositions(positions) }); setStatus("done");
     } catch (e) {
       setErrors([e.message || "Request failed"]); setStatus("error");
     }
@@ -298,7 +344,7 @@ export default function BacktestingPage() {
         method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ positions: p.positions }),
       });
       if (!res.ok) throw new Error();
-      setCompare({ id: p.id, name: p.name, result: await res.json() });
+      setCompare({ id: p.id, name: p.name, result: { ...(await res.json()), positions: p.positions } });
       setCompareStatus("done");
     } catch {
       setCompareStatus("error");
@@ -307,8 +353,10 @@ export default function BacktestingPage() {
 
   const sum = summarize(positions);
   const hasBetas = Object.keys(betas).length > 0;
-  const chart = windowed(result, timeframe, compare?.result);
-  const rows = tableRows(result, frequency);
+  const chart = windowed(result, timeframe, compare?.result, method, showAlt);
+  const view = byMethod(result, method);
+  const altView = byMethod(result, otherMethod(method));
+  const rows = tableRows(view, frequency);
   const loadedName = savedPortfolios.find((p) => p.id === loadedId)?.name;
   const isDirty = bookKey(positions, regimeTargets) !== bookKey(baseline.positions, baseline.regimeTargets);
 
@@ -396,11 +444,17 @@ export default function BacktestingPage() {
       {/* ── Results ── */}
       {result && (
         <>
+          <div style={{ display: "flex", alignItems: "center", gap: "var(--space-2)", marginBottom: "var(--space-3)" }}>
+            {Object.entries(METHODS).map(([k, label]) => (
+              <Button key={k} variant="range-toggle" active={method === k} onClick={() => setMethod(k)}>{label}</Button>
+            ))}
+            <InfoTip text={METHOD_INFO} />
+          </div>
           <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(160px, 1fr))", gap: "var(--space-3)", marginBottom: "var(--space-5)" }}>
-            <KpiCard label="Sharpe" formatted={result.risk_metrics?.sharpe?.toFixed(2) ?? "—"} valueColor={signColor(result.risk_metrics?.sharpe)} caption="Full backtest" />
-            <KpiCard label="Sortino" formatted={result.risk_metrics?.sortino?.toFixed(2) ?? "—"} valueColor={signColor(result.risk_metrics?.sortino)} caption="Full backtest" />
-            <KpiCard label="Max drawdown" formatted={pct(result.risk_metrics?.max_dd)} valueColor="var(--negative)" caption="Full backtest" />
-            <KpiCard label="Volatility" formatted={fmtPct(result.risk_metrics?.ann_vol, 2, { sign: false })} caption="Annualized" />
+            <KpiCard label="Sharpe" formatted={view.risk_metrics?.sharpe?.toFixed(2) ?? "—"} valueColor={signColor(view.risk_metrics?.sharpe)} caption="Full backtest" />
+            <KpiCard label="Sortino" formatted={view.risk_metrics?.sortino?.toFixed(2) ?? "—"} valueColor={signColor(view.risk_metrics?.sortino)} caption="Full backtest" />
+            <KpiCard label="Max drawdown" formatted={pct(view.risk_metrics?.max_dd)} valueColor="var(--negative)" caption="Full backtest" />
+            <KpiCard label="Volatility" formatted={fmtPct(view.risk_metrics?.ann_vol, 2, { sign: false })} caption="Annualized" />
           </div>
 
           <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(440px, 1fr))", gap: "var(--space-5)" }}>
@@ -409,10 +463,11 @@ export default function BacktestingPage() {
                 inset
                 rowKey="name"
                 rows={[
-                  { name: "Portfolio", color: COLORS.portfolio, ...result.summary },
+                  { name: `Portfolio · ${METHODS[method].toLowerCase()}`, color: COLORS.portfolio, ...view.summary },
+                  ...(showAlt ? [{ name: `Portfolio · ${METHODS[otherMethod(method)].toLowerCase()}`, color: COLORS.alt, ...altView.summary }] : []),
                   { name: "S&P 500", color: COLORS.benchmark, ...result.benchmark_summary },
-                  ...(compare ? [{ name: compare.name, color: COLORS.compare, ...compare.result.summary }] : []),
-                  ...(result.summary_regime ? [{ name: "Regime-adjusted", color: COLORS.regime, ...result.summary_regime }] : []),
+                  ...(compare ? [{ name: compare.name, color: COLORS.compare, ...byMethod(compare.result, method).summary }] : []),
+                  ...(result.summary_regime ? [{ name: "Regime-adjusted (rebalanced)", color: COLORS.regime, ...result.summary_regime }] : []),
                 ]}
                 columns={[
                   { key: "name", label: "", render: (r) => <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}><span style={{ width: 10, height: 2, background: r.color }} />{r.name}</span> },
@@ -420,9 +475,9 @@ export default function BacktestingPage() {
                 ]}
               />
             </Panel>
-            {result.contributions && Object.keys(result.contributions).length > 0 && (
+            {view.contributions && Object.keys(view.contributions).length > 0 && (
               <Panel title="Contribution" titleExtra={<InfoTip text="Each position's share of the portfolio return over the full backtest." />} style={{ minWidth: 0 }}>
-                <Contributions contributions={result.contributions} positions={positions} />
+                <Contributions contributions={view.contributions} positions={positions} />
               </Panel>
             )}
           </div>
@@ -431,14 +486,21 @@ export default function BacktestingPage() {
             title="Cumulative performance"
             titleExtra={
               <span style={{ display: "inline-flex", alignItems: "center", gap: "var(--space-2)", flexWrap: "wrap", fontSize: 12, color: "var(--text-secondary)" }}>
-                <Legend color={COLORS.portfolio}>Portfolio</Legend>
+                <Legend color={COLORS.portfolio}>Portfolio · {METHODS[method].toLowerCase()}</Legend>
                 <Legend color={COLORS.benchmark}>S&P 500</Legend>
                 {compare && <Chip color={COLORS.compare} onRemove={() => { setCompare(null); setCompareStatus("idle"); }}>{compare.name}</Chip>}
-                {result.series?.regime_adjusted && <Chip color={COLORS.regime} onRemove={clearRegime}>Regime-adjusted</Chip>}
+                {showAlt && <Chip color={COLORS.alt} onRemove={() => setShowAlt(false)}>{METHODS[otherMethod(method)]}</Chip>}
+                {result.series?.regime_adjusted && <Chip color={COLORS.regime} onRemove={clearRegime}>Regime-adjusted (rebalanced)</Chip>}
                 <Popover width={220} maxHeight={320} trigger={(t) => <Button variant="secondary" onClick={t} style={{ padding: "3px 10px", fontSize: 12 }}>{compareStatus === "loading" ? "Loading…" : "+ Compare"}</Button>}>
-                  {(close) => savedPortfolios.filter((p) => p.id !== loadedId).map((p) => (
-                    <MenuItem key={p.id} onClick={() => { close(); runCompare(p); }}>{p.name}</MenuItem>
-                  ))}
+                  {(close) => (
+                    <>
+                      {!showAlt && <MenuItem onClick={() => { close(); setShowAlt(true); }}>{METHODS[otherMethod(method)]}</MenuItem>}
+                      {!showAlt && savedPortfolios.some((p) => p.id !== loadedId) && <div style={{ borderTop: "1px solid var(--border)", margin: "4px 0" }} />}
+                      {savedPortfolios.filter((p) => p.id !== loadedId).map((p) => (
+                        <MenuItem key={p.id} onClick={() => { close(); runCompare(p); }}>{p.name}</MenuItem>
+                      ))}
+                    </>
+                  )}
                 </Popover>
                 {compareStatus === "error" && <span style={{ color: "var(--negative)" }}>Compare failed</span>}
               </span>
@@ -457,6 +519,7 @@ export default function BacktestingPage() {
                   referenceLine={0}
                   datasets={[
                     { label: "Portfolio", data: chart.portfolio, borderColor: COLORS.portfolio, borderWidth: 2 },
+                    ...(chart.alt ? [{ label: METHODS[otherMethod(method)], data: chart.alt, borderColor: COLORS.alt, borderWidth: 2 }] : []),
                     { label: "S&P 500", data: chart.benchmark, borderColor: COLORS.benchmark, borderWidth: 2 },
                     ...(chart.comparison ? [{ label: compare.name, data: chart.comparison, borderColor: COLORS.compare, borderWidth: 2 }] : []),
                     ...(chart.regime ? [{ label: "Regime-adj.", data: chart.regime, borderColor: COLORS.regime, borderWidth: 2 }] : []),
@@ -473,7 +536,7 @@ export default function BacktestingPage() {
           </Panel>
 
           <Panel
-            title={frequency === "daily" ? "Daily returns" : "Weekly returns"}
+            title={`${frequency === "daily" ? "Daily" : "Weekly"} returns · ${METHODS[method].toLowerCase()}`}
             flush
             actions={
               <div style={{ display: "flex", gap: 4 }}>
@@ -490,7 +553,7 @@ export default function BacktestingPage() {
               columns={[
                 { key: "date", label: "Date", render: (r) => <span style={{ fontFamily: "var(--font-family-mono)", color: "var(--text-secondary)" }}>{r.date}</span> },
                 { key: "daily_return", label: frequency === "daily" ? "Return" : "Weekly return", numeric: true, format: (v) => pct(v), color: (v) => signColor(v) },
-                { key: "cumulative_return", label: `Cumulative since ${result.daily?.[0]?.date ?? "start"}`, numeric: true, format: (v) => pct(v), color: (v) => signColor(v) },
+                { key: "cumulative_return", label: `Cumulative since ${view.daily?.[0]?.date ?? "start"}`, numeric: true, format: (v) => pct(v), color: (v) => signColor(v) },
               ]}
             />
           </Panel>

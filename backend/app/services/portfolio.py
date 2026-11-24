@@ -520,6 +520,31 @@ def build_portfolio_return_series(
     return portfolio_returns, weighted
 
 
+def buy_and_hold_path(prices: pd.DataFrame, positions: list[dict], start_idx: int = 0) -> pd.Series:
+    """Value of the book bought at the target weights on prices.index[start_idx] and then left
+    to drift (no rebalancing): V_t = 1 + Σ sign·w·(P_t / P_start − 1), shorts with sign −1.
+    `prices` holds one column per ticker without gaps (same rows as the backtest)."""
+    window = prices.iloc[start_idx:]
+    rel = window / window.iloc[0] - 1
+    value = pd.Series(1.0, index=window.index)
+    for pos in positions:
+        sign = 1.0 if pos["side"].lower() == "long" else -1.0
+        value = value + sign * float(pos["weight"]) * rel[pos["ticker"].upper()]
+    return value
+
+
+def buy_and_hold_summary(prices: pd.DataFrame, positions: list[dict]) -> dict:
+    """Period returns like summary_returns, each period bought at its own start."""
+    out = {}
+    for label, days in (("1W", 5), ("1M", 21), ("3M", 63), ("6M", 126), ("12M", 252)):
+        if len(prices) <= days:
+            out[label] = None
+            continue
+        path = buy_and_hold_path(prices, positions, len(prices) - days - 1)
+        out[label] = float(path.iloc[-1] - 1)
+    return out
+
+
 def cumulative_series(portfolio_returns: pd.Series) -> pd.Series:
     return (1 + portfolio_returns).cumprod() - 1
 

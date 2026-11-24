@@ -17,6 +17,8 @@ from app.services.portfolio import (
     _compute_beta,
     _build_daily_regime_series,
     _compute_regime_scaled_returns,
+    buy_and_hold_path,
+    buy_and_hold_summary,
 )
 
 router = APIRouter()
@@ -85,7 +87,40 @@ async def portfolio_backtest(payload: BacktestRequest, db: Session = Depends(get
             for t, s in ticker_weighted.items()
         }
 
+        # Buy & hold: the same rows as the rebalanced series. The price row before the first
+        # return is the purchase day, so the path is anchored there.
+        port_prices = prices[portfolio_tickers].dropna()
+        purchase = max(0, port_prices.index.get_loc(combined.index[0]) - 1)
+        bh_prices = port_prices.iloc[purchase:]
+        bh_prices = bh_prices[bh_prices.index.isin(combined.index) | (bh_prices.index == bh_prices.index[0])]
+        bh_path = buy_and_hold_path(bh_prices, positions)
+        bh_returns = bh_path.pct_change().reindex(combined.index)
+        bh_cum = (bh_path - 1).reindex(combined.index)
+        bh_rel = bh_prices / bh_prices.iloc[0]
+
         response = {
+            "prices": {
+                "dates": [d.strftime("%Y-%m-%d") for d in bh_rel.index],
+                "series": {t: bh_rel[t].round(6).tolist() for t in portfolio_tickers},
+            },
+            "buy_hold": {
+                "summary": buy_and_hold_summary(bh_prices, positions),
+                "risk_metrics": compute_risk_metrics(bh_returns),
+                "contributions": {
+                    p["ticker"].upper(): round(
+                        (1 if p["side"].lower() == "long" else -1) * float(p["weight"]) * float(bh_rel[p["ticker"].upper()].iloc[-1] - 1), 6
+                    )
+                    for p in positions
+                },
+                "daily": [
+                    {
+                        "date": d.strftime("%Y-%m-%d"),
+                        "daily_return": round(float(bh_returns.loc[d]), 6),
+                        "cumulative_return": round(float(bh_cum.loc[d]), 6),
+                    }
+                    for d in combined.index
+                ],
+            },
             "summary": summary_returns(combined["portfolio"]),
             "benchmark_summary": summary_returns(combined["spy"]),
             "risk_metrics": compute_risk_metrics(aligned_portfolio_returns),
