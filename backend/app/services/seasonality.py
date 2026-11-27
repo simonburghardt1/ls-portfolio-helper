@@ -15,19 +15,21 @@ server-side.
 Election-cycle cohorts: US presidential elections land on years divisible by 4 (2024,
 2028, ...), so cycle phase is a plain year % 4 lookup, not a hardcoded year list.
 """
-from datetime import datetime, timezone, timedelta
-
 import numpy as np
 import pandas as pd
 from sqlalchemy.orm import Session
 
 from app.services.asset_price_provider import get_price_series
+from app.services.ticker_aliases import resolve_ticker, INDEX_NAMES
 
-FETCH_YEARS = 25  # seasonality benefits from as much history as realistically exists;
-                  # longer than other pages' FETCH_YEARS=11 (correlation/beta/volatility)
-                  # since more cycles/years directly improves this analysis
+# Seasonality benefits from as much history as exists, so the full series is fetched (the
+# S&P 500 index ^GSPC goes back to 1927) and kept on its own calendar (align=False) — the SPY
+# calendar the other pages share would cut everything before 1993.
+FETCH_START = "1900-01-01"
 
 WEEKS_PER_YEAR = 52
+DAYS_PER_YEAR = 366
+FREQS = ("weekly", "daily")
 
 MONTH_COUNT = 12
 
@@ -63,17 +65,42 @@ def _year_week_cum_return(year_close: pd.Series, prev_close: float | None = None
     return slots
 
 
-def _weekly_seasonality(close: pd.Series) -> list[dict]:
+def _year_day_cum_return(year_close: pd.Series, prev_close: float | None = None) -> list[float | None]:
+    """366 calendar-day slots (day-of-year - 1): the cumulative return at the last close on or
+    before that day, from the prior year's last close (same base as the weekly slots). Filled
+    forward inside the year only up to its last close, so the running year stops at today."""
+    year_close = year_close.dropna()
+    if len(year_close) < 2:
+        return [None] * DAYS_PER_YEAR
+    base = prev_close if prev_close else float(year_close.iloc[0])
+    if not base:
+        return [None] * DAYS_PER_YEAR
+
+    by_day = year_close.groupby(year_close.index.dayofyear - 1).last()
+    first, last = int(by_day.index.min()), int(by_day.index.max())
+    filled = by_day.reindex(range(first, last + 1)).ffill()
+
+    slots: list[float | None] = [None] * DAYS_PER_YEAR
+    for day, price in filled.items():
+        slots[int(day)] = round(float(price / base - 1), 4)
+    return slots
+
+
+def _weekly_seasonality(close: pd.Series, daily: bool = False) -> list[dict]:
     years = sorted({d.year for d in close.index})
     out = []
     for year in years:
         year_close = close[close.index.year == year]
         prev = close[close.index.year == year - 1]
-        out.append({
+        prev_close = float(prev.iloc[-1]) if len(prev) else None
+        entry = {
             "year": year,
             "cycle_phase": _cycle_phase(year),
-            "week_cum_return": _year_week_cum_return(year_close, float(prev.iloc[-1]) if len(prev) else None),
-        })
+            "week_cum_return": _year_week_cum_return(year_close, prev_close),
+        }
+        if daily:
+            entry["day_cum_return"] = _year_day_cum_return(year_close, prev_close)
+        out.append(entry)
     return out
 
 
@@ -104,15 +131,18 @@ def _monthly_returns(close: pd.Series) -> dict:
     return {"rows": rows, "avg_by_month": avg_by_month}
 
 
-def compute_seasonality(db: Session, asset_type: str, asset_id: str) -> dict:
+def compute_seasonality(db: Session, asset_type: str, asset_id: str, freq: str = "weekly") -> dict:
     empty = {"years": [], "monthly_returns": {"rows": [], "avg_by_month": [None] * MONTH_COUNT}}
 
-    start = (datetime.now(timezone.utc).date() - timedelta(days=365 * FETCH_YEARS)).isoformat()
-    close = get_price_series(db, asset_type, asset_id, start)
+    close = get_price_series(db, asset_type, asset_id, FETCH_START, align=False)
     if close.empty:
         return empty
 
+    # What was actually loaded, e.g. "SPX" → ^GSPC (S&P 500), for the page header
+    symbol = resolve_ticker(asset_id) if asset_type in ("stock", "etf", "commodity") else None
     return {
-        "years": _weekly_seasonality(close),
+        "ticker": symbol,
+        "name": INDEX_NAMES.get(symbol),
+        "years": _weekly_seasonality(close, daily=freq == "daily"),
         "monthly_returns": _monthly_returns(close),
     }

@@ -59,6 +59,7 @@ def get_price_series(
     start: str,
     end: str | None = None,
     spy_series: pd.Series | None = None,
+    align: bool = True,
 ) -> pd.Series:
     """
     AD-9's single entry point. Returns a pandas.Series indexed by trading-day Timestamp,
@@ -71,6 +72,9 @@ def get_price_series(
     spy_series: pass an already-fetched SPY series to skip a redundant internal SPY
     download when fetching several series for the same window at once (e.g.
     market_regime.py's 5-ticker _download_all). Self-fetches otherwise.
+
+    align=False returns the native series on its own calendar — for callers that want history
+    from before SPY existed (1993), e.g. Seasonality on the S&P 500 index back to 1927.
     """
     if asset_type in ("stock", "commodity", "etf"):
         native = basket_service._download_close(asset_id, start, end)
@@ -86,7 +90,7 @@ def get_price_series(
         return native
 
     is_self_spy = asset_type == "stock" and asset_id.upper() == "SPY"
-    if is_self_spy and spy_series is None:
+    if not align or (is_self_spy and spy_series is None):
         return native.sort_index()
 
     spy = spy_series if spy_series is not None else basket_service._download_close("SPY", start, end).dropna()

@@ -15,6 +15,7 @@ from app.models.basket import Basket, BasketRegime
 from app.repositories import basket as basket_repo
 from app.services import high_beta_momentum as hbm_service
 from app.services.portfolio import _compute_beta, resolve_crypto_ticker, resolve_and_validate_tickers, is_known_crypto_symbol
+from app.services.ticker_aliases import resolve_ticker
 
 log = logging.getLogger(__name__)
 
@@ -262,7 +263,13 @@ def _download_close(ticker: str, start: str, end: str | None = None) -> pd.Serie
     long as they don't also happen to collide with an unrelated real ticker. The returned
     Series keeps the *original* ticker as its name even when the resolved symbol differs,
     so callers that key by the ticker they asked for (e.g. _reconstruct_series's weight
-    lookup) keep working unchanged."""
+    lookup) keep working unchanged.
+
+    Index names ("SPX", "S&P 500", …) resolve to their Yahoo symbol first (ticker_aliases)."""
+    index = resolve_ticker(ticker)
+    if index != ticker:
+        return _download_close_raw(index, start, end).rename(ticker)
+
     if is_known_crypto_symbol(ticker):
         resolved = resolve_crypto_ticker(ticker)
         if resolved:
@@ -305,6 +312,10 @@ def _download_ohlc(ticker: str, start: str, end: str | None = None) -> pd.DataFr
     two of them — for callers (services/volatility.py's ATR) that need the full daily range,
     not just the Close. Same end=None-vs-omitted guard, and the same known-crypto-preferred
     plus empty-result-fallback resolution as _download_close (see its docstring)."""
+    index = resolve_ticker(ticker)
+    if index != ticker:
+        return _download_ohlc_raw(index, start, end)
+
     if is_known_crypto_symbol(ticker):
         resolved = resolve_crypto_ticker(ticker)
         if resolved:

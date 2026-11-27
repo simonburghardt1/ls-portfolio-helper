@@ -21,6 +21,8 @@ import AssetSelector from "@/app/components/AssetSelector";
 // ── Constants ──────────────────────────────────────────────────────────────────
 
 const WEEKS = 52;
+const DAYS = 366;
+const FREQS = [{ key: "weekly", label: "Weekly" }, { key: "daily", label: "Daily" }];
 const MAX_COMPARE = 6;
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const MONTHS_LONG = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
@@ -55,25 +57,37 @@ function quantile(xs, q) {
   return s[lo] + (s[hi] - s[lo]) * (pos - lo);
 }
 
-// Week slot i covers day-of-year 7i+1 … 7i+7 (backend: dayofyear // 7)
-function weekDateLabel(i, year) {
-  const d = new Date(Date.UTC(year, 0, 1 + i * 7 + 6));
+// Week slot i covers day-of-year 7i+1 … 7i+7 (backend: dayofyear // 7); day slot i = day-of-year i+1
+function slotDateLabel(i, year, daily) {
+  const d = new Date(Date.UTC(year, 0, 1 + (daily ? i : i * 7 + 6)));
   return `${MONTHS[d.getUTCMonth()]} ${d.getUTCDate()}`;
 }
 
-// Fractional week position of each month start, for the chart's month grid
-function monthStartWeeks(year) {
+// Fractional slot position of each month start, for the chart's month grid
+function monthStartSlots(year, daily) {
   return MONTHS.map((_, m) => {
     const doy = (Date.UTC(year, m, 1) - Date.UTC(year, 0, 1)) / 86400000;
-    return doy / 7 - 0.5;
+    return daily ? doy - 0.5 : doy / 7 - 0.5;
   });
+}
+
+// Return within slot i from a cumulative path (slot 0: from the prior year-end, the path's base)
+function slotReturn(values, i) {
+  const c = values?.[i];
+  if (c == null) return null;
+  if (i === 0) return c;
+  const prev = values[i - 1];
+  return prev == null ? null : (1 + c) / (1 + prev) - 1;
 }
 
 // ── Page ───────────────────────────────────────────────────────────────────────
 
 export default function SeasonalityPage() {
-  const [asset, setAsset] = useState({ type: "stock", id: "SPY", label: "SPY" });
+  const [asset, setAsset] = useState({ type: "stock", id: "SPX", label: "SPX" });
   const [cycle, setCycle] = useState("all");
+  const [freq, setFreq] = useState("weekly");
+  const [showAvg, setShowAvg] = useState(true);
+  const [showCurrent, setShowCurrent] = useState(true);
   const [compare, setCompare] = useState([]);
   // Compared years from one asset mean nothing for another — reset during render
   const assetKey = `${asset.type}:${asset.id}`;
@@ -85,16 +99,18 @@ export default function SeasonalityPage() {
 
   const { data: baskets } = useQuery({ queryKey: ["baskets"], queryFn: () => api.get("/api/baskets") });
   const { data, isLoading, isError } = useQuery({
-    queryKey: ["seasonality", asset.type, asset.id],
-    queryFn: () => api.get(`/api/seasonality?asset_type=${asset.type}&asset_id=${encodeURIComponent(asset.id)}`),
+    queryKey: ["seasonality", asset.type, asset.id, freq],
+    queryFn: () => api.get(`/api/seasonality?asset_type=${asset.type}&asset_id=${encodeURIComponent(asset.id)}&freq=${freq}`),
     enabled: Boolean(asset.id),
+    placeholderData: (prev) => prev,
   });
 
   const now = new Date();
   const thisYear = now.getFullYear();
   const thisMonth = now.getMonth();
 
-  const model = useMemo(() => buildModel(data, cycle, thisYear, thisMonth), [data, cycle, thisYear, thisMonth]);
+  const daily = freq === "daily" && data?.years?.[0]?.day_cum_return != null;
+  const model = useMemo(() => buildModel(data, cycle, thisYear, thisMonth, daily), [data, cycle, thisYear, thisMonth, daily]);
 
   function toggleCompare(year) {
     setCompare((prev) =>
@@ -109,8 +125,10 @@ export default function SeasonalityPage() {
   return (
     <Page>
       <PageHeader
-        title="Seasonality"
-        subtitle="Typical calendar-year pattern of an asset, by presidential cycle."
+        title={data?.name ? `${data.name} Seasonality` : "Seasonality"}
+        badges={data?.ticker === "^GSPC" && (
+          <InfoTip text="S&P 500 price index (^GSPC) from 1927, without dividends. Type SPY for the ETF (from 1993, total return). SPX, S&P 500, NDX, Nasdaq, DJIA, RUT and VIX are understood as their indices." />
+        )}
         actions={<AssetSelector label="Asset" baskets={baskets ?? []} selection={asset} onChange={setAsset} />}
       />
 
@@ -140,21 +158,26 @@ export default function SeasonalityPage() {
             title="Seasonal path"
             titleExtra={
               <div style={{ display: "flex", alignItems: "center", gap: "var(--space-3)", flexWrap: "wrap", fontSize: 12, color: "var(--text-secondary)" }}>
-                <LegendItem color={AVG_COLOR}>{cycleLabel} avg</LegendItem>
-                <LegendItem band>Middle 50%</LegendItem>
-                {model.current && <LegendItem color={CURRENT_COLOR}>{thisYear}</LegendItem>}
+                <LegendItem color={AVG_COLOR} on={showAvg} onToggle={() => setShowAvg((v) => !v)}>{cycleLabel} avg</LegendItem>
+                {showAvg && <LegendItem band>Middle 50%</LegendItem>}
+                {model.current && <LegendItem color={CURRENT_COLOR} on={showCurrent} onToggle={() => setShowCurrent((v) => !v)}>{thisYear}</LegendItem>}
                 {compare.map((y) => (
                   <Chip key={y} color={compareColor(y)} onRemove={() => toggleCompare(y)}>{String(y)}</Chip>
                 ))}
               </div>
             }
             actions={
-              <Popover align="right" width={300} padded trigger={(toggle) => <Button variant="range-toggle" onClick={toggle}>+ Year</Button>}>
-                <YearPicker years={model.allYearsDesc} cycle={cycle} selected={compare} colorOf={compareColor} onToggle={toggleCompare} />
-              </Popover>
+              <>
+                <div style={{ display: "flex", gap: 4 }}>
+                  {FREQS.map((x) => <Button key={x.key} variant="range-toggle" active={freq === x.key} onClick={() => setFreq(x.key)}>{x.label}</Button>)}
+                </div>
+                <Popover align="right" width={300} padded trigger={(toggle) => <Button variant="range-toggle" onClick={toggle}>+ Year</Button>}>
+                  <YearPicker years={model.allYearsDesc} cycle={cycle} selected={compare} colorOf={compareColor} onToggle={toggleCompare} />
+                </Popover>
+              </>
             }
           >
-            <SeasonalChart model={model} compare={compare} colorOf={compareColor} thisYear={thisYear} />
+            <SeasonalChart model={model} compare={compare} colorOf={compareColor} thisYear={thisYear} showAvg={showAvg} showCurrent={showCurrent} />
           </Panel>
 
           <MonthlyProfile model={model} thisMonth={thisMonth} />
@@ -175,7 +198,7 @@ export default function SeasonalityPage() {
 
 // ── Model: everything the sections need, derived once per (data, cycle) ───────
 
-function buildModel(data, cycle, thisYear, thisMonth) {
+function buildModel(data, cycle, thisYear, thisMonth, daily) {
   const years = data?.years ?? [];
   if (!years.length) return null;
   const inCycle = (y) => cycle === "all" || PHASE_OF(y) === cycle;
@@ -188,9 +211,16 @@ function buildModel(data, cycle, thisYear, thisMonth) {
   const histYears = complete.filter((y) => inCycle(y.year));
   if (!histYears.length && !years.some((y) => y.year === thisYear)) return null;
 
-  const path = Array.from({ length: WEEKS }, (_, i) => {
-    const vals = histYears.map((y) => y.week_cum_return[i]).filter((v) => v != null);
-    return { avg: mean(vals), p25: quantile(vals, 0.25), p75: quantile(vals, 0.75) };
+  // Chart path in the chosen granularity: cumulative avg/band plus the return within each slot
+  const slots = daily ? DAYS : WEEKS;
+  const valuesOf = (y) => (daily ? y.day_cum_return : y.week_cum_return) ?? [];
+  const path = Array.from({ length: slots }, (_, i) => {
+    const vals = histYears.map((y) => valuesOf(y)[i]).filter((v) => v != null);
+    const rets = histYears.map((y) => slotReturn(valuesOf(y), i)).filter((v) => v != null);
+    return {
+      avg: mean(vals), p25: quantile(vals, 0.25), p75: quantile(vals, 0.75),
+      retAvg: mean(rets), retP25: quantile(rets, 0.25), retP75: quantile(rets, 0.75),
+    };
   });
 
   const current = years.find((y) => y.year === thisYear) ?? null;
@@ -227,7 +257,13 @@ function buildModel(data, cycle, thisYear, thisMonth) {
     .sort((a, b) => b.year - a.year);
   const heatCap = computeHeatCap(heatRows.flatMap((r) => r.months), 0.9, 0.02);
 
+  let nowSlot = -1;
+  if (current) valuesOf(current).forEach((v, i) => { if (v != null) nowSlot = i; });
+  // KPIs stay weekly whatever the chart shows
+  const seasonalAtNow = nowWeek >= 0 ? mean(histYears.map((y) => y.week_cum_return[nowWeek]).filter((v) => v != null)) : null;
+
   return {
+    daily, slots, valuesOf, nowSlot, seasonalAtNow,
     histYears, cycleCounts, path, current, nowWeek, forward, months,
     best: ranked[0] ?? null, worst: ranked[ranked.length - 1] ?? null,
     heatRows, heatCap,
@@ -242,7 +278,7 @@ function KpiStrip({ model, thisYear, thisMonth }) {
   const m = model.months[thisMonth];
   const f = model.forward;
   const cur = model.current && model.nowWeek >= 0 ? model.current.week_cum_return[model.nowWeek] : null;
-  const seasonalAtNow = model.nowWeek >= 0 ? model.path[model.nowWeek].avg : null;
+  const seasonalAtNow = model.seasonalAtNow;
   const upOf = (s) => (s?.n ? `Up ${s.up} of ${s.n} years` : "No history");
 
   return (
@@ -261,7 +297,7 @@ function KpiStrip({ model, thisYear, thisMonth }) {
 
 // ── Seasonal path chart (SVG) ──────────────────────────────────────────────────
 
-function SeasonalChart({ model, compare, colorOf, thisYear }) {
+function SeasonalChart({ model, compare, colorOf, thisYear, showAvg, showCurrent }) {
   const [wrapRef, width] = useElementWidth();
   const [hover, setHover] = useState(null);
   const H = 360, padL = 8, padR = 56, padT = 14, padB = 26;
@@ -270,19 +306,20 @@ function SeasonalChart({ model, compare, colorOf, thisYear }) {
   const lines = [];
   compare.forEach((y) => {
     const yr = model.yearsByNum[y];
-    if (yr) lines.push({ key: y, label: String(y), color: colorOf(y), width: 1.5, values: yr.week_cum_return });
+    if (yr) lines.push({ key: y, label: String(y), color: colorOf(y), width: 1.5, values: model.valuesOf(yr) });
   });
-  if (model.current) lines.push({ key: "current", label: String(thisYear), color: CURRENT_COLOR, width: 2.5, values: model.current.week_cum_return });
+  if (model.current && showCurrent) lines.push({ key: "current", label: String(thisYear), color: CURRENT_COLOR, width: 2.5, values: model.valuesOf(model.current) });
+  const SLOTS = model.slots;
 
   // y-domain over everything drawn, always including 0
   const all = [0];
-  model.path.forEach((p) => { [p.avg, p.p25, p.p75].forEach((v) => v != null && all.push(v)); });
+  if (showAvg) model.path.forEach((p) => { [p.avg, p.p25, p.p75].forEach((v) => v != null && all.push(v)); });
   lines.forEach((l) => l.values.forEach((v) => v != null && all.push(v)));
   let lo = Math.min(...all), hi = Math.max(...all);
   const padY = (hi - lo) * 0.08 || 0.01;
   lo -= padY; hi += padY;
 
-  const x = (i) => padL + (i / (WEEKS - 1)) * innerW;
+  const x = (i) => padL + (i / (SLOTS - 1)) * innerW;
   const y = (v) => padT + (1 - (v - lo) / (hi - lo)) * innerH;
   const ticks = niceTicks(lo, hi, 6);
 
@@ -301,12 +338,12 @@ function SeasonalChart({ model, compare, colorOf, thisYear }) {
     ? `M${bandPts.map((p) => `${x(p.i).toFixed(1)},${y(p.hi).toFixed(1)}`).join("L")}L${[...bandPts].reverse().map((p) => `${x(p.i).toFixed(1)},${y(p.lo).toFixed(1)}`).join("L")}Z`
     : "";
 
-  const monthX = monthStartWeeks(thisYear);
+  const monthX = monthStartSlots(thisYear, model.daily);
 
   function onMove(e) {
     const rect = e.currentTarget.getBoundingClientRect();
-    const i = Math.round(((e.clientX - rect.left - padL) / innerW) * (WEEKS - 1));
-    setHover(Math.max(0, Math.min(WEEKS - 1, i)));
+    const i = Math.round(((e.clientX - rect.left - padL) / innerW) * (SLOTS - 1));
+    setHover(Math.max(0, Math.min(SLOTS - 1, i)));
   }
 
   const hp = hover != null ? model.path[hover] : null;
@@ -334,25 +371,25 @@ function SeasonalChart({ model, compare, colorOf, thisYear }) {
             );
           })}
           {/* interquartile band + average */}
-          <path d={band} fill={AVG_COLOR} opacity={0.1} />
-          <path d={pathFor(model.path.map((p) => p.avg))} fill="none" stroke={AVG_COLOR} strokeWidth={2.5} strokeLinejoin="round" />
+          {showAvg && <path d={band} fill={AVG_COLOR} opacity={0.1} />}
+          {showAvg && <path d={pathFor(model.path.map((p) => p.avg))} fill="none" stroke={AVG_COLOR} strokeWidth={model.daily ? 2 : 2.5} strokeLinejoin="round" />}
           {/* compared years + current year (drawn last = on top) */}
           {lines.map((l) => (
             <path key={l.key} d={pathFor(l.values)} fill="none" stroke={l.color} strokeWidth={l.width} strokeLinejoin="round" opacity={l.key === "current" ? 1 : 0.85} />
           ))}
           {/* today */}
-          {model.nowWeek >= 0 && (
+          {showCurrent && model.nowSlot >= 0 && (
             <g>
-              <line x1={x(model.nowWeek)} x2={x(model.nowWeek)} y1={padT} y2={padT + innerH} stroke={CURRENT_COLOR} strokeDasharray="3 3" opacity={0.6} />
-              <circle cx={x(model.nowWeek)} cy={y(model.current.week_cum_return[model.nowWeek])} r={4} fill={CURRENT_COLOR} stroke="var(--bg-surface)" strokeWidth={2} />
-              <text x={x(model.nowWeek) + 6} y={padT + 10} fontSize={10} fill={CURRENT_COLOR} fontWeight={600} letterSpacing="0.05em">TODAY</text>
+              <line x1={x(model.nowSlot)} x2={x(model.nowSlot)} y1={padT} y2={padT + innerH} stroke={CURRENT_COLOR} strokeDasharray="3 3" opacity={0.6} />
+              <circle cx={x(model.nowSlot)} cy={y(model.valuesOf(model.current)[model.nowSlot])} r={4} fill={CURRENT_COLOR} stroke="var(--bg-surface)" strokeWidth={2} />
+              <text x={x(model.nowSlot) + 6} y={padT + 10} fontSize={10} fill={CURRENT_COLOR} fontWeight={600} letterSpacing="0.05em">TODAY</text>
             </g>
           )}
           {/* hover crosshair */}
           {hover != null && (
             <g pointerEvents="none">
               <line x1={x(hover)} x2={x(hover)} y1={padT} y2={padT + innerH} stroke="rgba(229,231,235,0.4)" />
-              {hp.avg != null && <circle cx={x(hover)} cy={y(hp.avg)} r={3.5} fill={AVG_COLOR} />}
+              {showAvg && hp.avg != null && <circle cx={x(hover)} cy={y(hp.avg)} r={3.5} fill={AVG_COLOR} />}
               {lines.map((l) => l.values[hover] != null && <circle key={l.key} cx={x(hover)} cy={y(l.values[hover])} r={3.5} fill={l.color} />)}
             </g>
           )}
@@ -367,27 +404,33 @@ function SeasonalChart({ model, compare, colorOf, thisYear }) {
             padding: "8px 10px", fontSize: 12, minWidth: 170,
           }}
         >
-          <div style={{ color: "var(--text-secondary)", marginBottom: 6 }}>Week {hover + 1} · ≈ {weekDateLabel(hover, thisYear)}</div>
-          <TipRow color={AVG_COLOR} label="Average" value={hp.avg} />
-          <div style={{ display: "flex", justifyContent: "space-between", gap: 12, color: "var(--text-secondary)", fontSize: 11, margin: "2px 0 4px 14px" }}>
-            <span>middle 50%</span>
-            <span style={{ fontFamily: "var(--font-family-mono)" }}>{pct(hp.p25)} … {pct(hp.p75)}</span>
+          <div style={{ color: "var(--text-secondary)", marginBottom: 6 }}>
+            {model.daily ? `${slotDateLabel(hover, thisYear, true)} · return that day` : `Week ${hover + 1} · ≈ ${slotDateLabel(hover, thisYear, false)} · return that week`}
           </div>
-          {[...lines].reverse().map((l) => <TipRow key={l.key} color={l.color} label={l.label} value={l.values[hover]} />)}
+          {showAvg && (
+            <>
+              <TipRow color={AVG_COLOR} label="Average" value={hp.retAvg} dp={2} />
+              <div style={{ display: "flex", justifyContent: "space-between", gap: 12, color: "var(--text-secondary)", fontSize: 11, margin: "2px 0 4px 14px" }}>
+                <span>middle 50%</span>
+                <span style={{ fontFamily: "var(--font-family-mono)" }}>{pct(hp.retP25, 2)} … {pct(hp.retP75, 2)}</span>
+              </div>
+            </>
+          )}
+          {[...lines].reverse().map((l) => <TipRow key={l.key} color={l.color} label={l.label} value={slotReturn(l.values, hover)} dp={2} />)}
         </div>
       )}
     </div>
   );
 }
 
-function TipRow({ color, label, value }) {
+function TipRow({ color, label, value, dp = 1 }) {
   return (
     <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, padding: "1px 0" }}>
       <span style={{ display: "flex", alignItems: "center", gap: 6, color: "var(--text-primary)" }}>
         <span style={{ width: 8, height: 8, borderRadius: "50%", background: color }} />
         {label}
       </span>
-      <span style={{ fontFamily: "var(--font-family-mono)", color: pctColor(value) }}>{pct(value)}</span>
+      <span style={{ fontFamily: "var(--font-family-mono)", color: pctColor(value) }}>{pct(value, dp)}</span>
     </div>
   );
 }
@@ -513,6 +556,8 @@ function Heatmap({ model, thisYear, thisMonth, compare, colorOf, onToggleYear })
       <DataTable
         dense
         inset
+        stickyHeader
+        maxHeight={520}
         columns={columns}
         rows={model.heatRows}
         rowKey="year"
@@ -526,13 +571,25 @@ function Heatmap({ model, thisYear, thisMonth, compare, colorOf, onToggleYear })
 
 // ── Small pieces ───────────────────────────────────────────────────────────────
 
-function LegendItem({ color, band, children }) {
+// onToggle makes it a show/hide button (dimmed when off, like SeriesLegend)
+function LegendItem({ color, band, on = true, onToggle, children }) {
+  const Tag = onToggle ? "button" : "span";
   return (
-    <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+    <Tag
+      type={onToggle ? "button" : undefined}
+      onClick={onToggle}
+      aria-pressed={onToggle ? on : undefined}
+      title={onToggle ? (on ? "Hide line" : "Show line") : undefined}
+      style={{
+        display: "inline-flex", alignItems: "center", gap: 6, padding: 0, background: "transparent", border: "none",
+        fontFamily: "var(--font-family-sans)", fontSize: 12, color: "var(--text-secondary)",
+        cursor: onToggle ? "pointer" : "default", opacity: on ? 1 : 0.45,
+      }}
+    >
       {band
         ? <span style={{ width: 14, height: 10, background: AVG_COLOR, opacity: 0.18 }} />
-        : <span style={{ width: 14, height: 2, background: color }} />}
+        : <span style={{ width: 14, height: 2, background: on ? color : "var(--text-disabled)" }} />}
       {children}
-    </span>
+    </Tag>
   );
 }
