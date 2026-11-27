@@ -54,6 +54,7 @@ const NAV = [
           { label: "Market Regime",       href: "/portfolio/market-regime" },
           { label: "Baskets",             href: "/portfolio/markets/baskets" },
           { label: "Seasonality",         href: "/portfolio/markets/seasonality" },
+          { label: "Performance Rankings", href: "/portfolio/markets/performance-rankings" },
         ],
       },
       {
