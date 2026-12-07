@@ -37,6 +37,8 @@ Plan: kit first → one template per page type → roll out in batches by type, 
 
 **Tab titles and right-click menu (2026-12-07):** the browser tab shows `<page> · PM Workbench`; `PageHeader` provides the page title, the Sidebar label stands in while a page loads (`lib/documentTitle.jsx`, rendered as a React `<title>`; the root layout sets no metadata title). `useContextMenu` (`components/ContextMenu.jsx`) is a right-click menu in the Popover style; on the ISM vs Market tab every industry (map, month table, monthly grid, gap table) offers "Open Basket" in a new tab. `DataTable` has `onRowContextMenu`, `RankingGrid` `onCellContextMenu`.
 
+**Colour tokens enforced (2026-12-07):** `eslint.config.mjs` rejects hex and rgb()/rgba() literals in JS/JSX; files written before the rule are listed as exceptions there (admin, auth, IsmDashboard, Seasonality, EquityCurveTab, Backtesting, LineChart, RegimeChart, SignBars) and come off the list when reworked. New tokens for shades that had none: `--chart-grid`, `--shadow-overlay`, `--positive-tint` / `--negative-tint`, `--hover-fill`, `--focus-ring`, `--band-subtle`.
+
 **Page frame (2026-11-16):** every page now renders inside the shared `Page` component (full width, `--page-margin` side padding); no page has its own outer wrapper or `maxWidth` column any more, admin forms included.
 
 ## Component adoption, by page (v1)

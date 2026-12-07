@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { ChevronDown, ChevronRight, LogOut } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useAuthStore } from "@/app/store/authStore";
 
 export const NAV = [
@@ -114,14 +114,15 @@ export default function Sidebar() {
   // Logged out: only the public (macro) section; Admin only for admins
   const visibleNav = NAV.filter((b) => (b.adminOnly ? !!user?.is_admin : true) && (token || b.section === "Macro Economics"));
 
-  const [collapsed, setCollapsed] = useState({});
-
-  useEffect(() => {
+  // Read once on mount: the app layout only renders the sidebar in the browser (it shows nothing
+  // until the auth store has hydrated), so localStorage is always there
+  const [collapsed, setCollapsed] = useState(() => {
     try {
-      const stored = localStorage.getItem("sidebar-collapsed-groups");
-      if (stored) setCollapsed(JSON.parse(stored));
-    } catch {}
-  }, []);
+      return JSON.parse(localStorage.getItem("sidebar-collapsed-groups")) ?? {};
+    } catch {
+      return {};
+    }
+  });
 
   function toggleGroup(key) {
     setCollapsed((prev) => {

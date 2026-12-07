@@ -9,7 +9,7 @@
   z-index: 20;
   background: var(--bg-elevated);
   border: 1px solid var(--border);
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+  box-shadow: var(--shadow-overlay);
   padding: var(--space-1) 0;
 }
 .left { left: 0; }

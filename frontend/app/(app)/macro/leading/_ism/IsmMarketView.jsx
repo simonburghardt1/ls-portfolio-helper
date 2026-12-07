@@ -266,7 +266,7 @@ function RankMap({ month, horizon, industry, onSelect, onMenu }) {
             position: "absolute", pointerEvents: "none", zIndex: 5, fontSize: 12, padding: "8px 10px", width: 230,
             ...(y(hovered.mkt) > H / 2 ? { bottom: H - y(hovered.mkt) + 14 } : { top: y(hovered.mkt) + 14 }),
             left: Math.max(0, Math.min(x(hovered.ism) - 115, width - 230)),
-            background: "var(--bg-elevated)", border: "1px solid var(--border)", boxShadow: "0 8px 24px rgba(0,0,0,0.35)",
+            background: "var(--bg-elevated)", border: "1px solid var(--border)", boxShadow: "var(--shadow-overlay)",
           }}
         >
           <div style={{ color: "var(--text-primary)", marginBottom: 4 }}>{hovered.key}</div>

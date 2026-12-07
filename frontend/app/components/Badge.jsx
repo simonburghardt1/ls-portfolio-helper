@@ -35,8 +35,8 @@ export default function Badge({
     }[variant] ?? "var(--text-secondary)";
 
     const fill = {
-        positive: "rgba(52, 211, 153, 0.18)",
-        negative: "rgba(242, 88, 92, 0.18)",
+        positive: "var(--positive-tint)",
+        negative: "var(--negative-tint)",
     }[variant] ?? "var(--bg-surface)";
 
     if (!interactive) {

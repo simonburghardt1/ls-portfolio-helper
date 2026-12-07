@@ -17,7 +17,7 @@ export const ROLLING_WINDOWS = [
 ];
 
 // Literal hex (canvas charts can't read CSS vars) — --chart-10, -1, -2, -3, -5
-const WINDOW_COLORS = { "1m": "#a78bfa", "3m": "#3b82f6", "6m": "#10b981", "1y": "#f59e0b", "5y": "#ef4444" };
+const WINDOW_COLORS = { "1m": "var(--chart-10)", "3m": "var(--chart-1)", "6m": "var(--chart-2)", "1y": "var(--chart-3)", "5y": "var(--chart-5)" };
 
 /**
  * Props:

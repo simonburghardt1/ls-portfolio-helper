@@ -79,14 +79,14 @@ export default function CorrelationPage() {
     const a = rebasedA.values, b = rebasedB.values;
     if (priceMode === "prices") {
       return [
-        { dates, data: a, borderColor: "#3b82f6", borderWidth: 2, label: assetA.label },
-        { dates, data: b, borderColor: "#f59e0b", borderWidth: 2, label: assetB.label },
+        { dates, data: a, borderColor: "var(--chart-1)", borderWidth: 2, label: assetA.label },
+        { dates, data: b, borderColor: "var(--chart-3)", borderWidth: 2, label: assetB.label },
       ];
     }
     if (priceMode === "ratio") {
-      return [{ dates, data: a.map((v, i) => (v == null || b[i] == null ? null : (v / b[i]) * 100)), borderColor: "#3b82f6", borderWidth: 2, label: `${assetA.label}/${assetB.label}` }];
+      return [{ dates, data: a.map((v, i) => (v == null || b[i] == null ? null : (v / b[i]) * 100)), borderColor: "var(--chart-1)", borderWidth: 2, label: `${assetA.label}/${assetB.label}` }];
     }
-    return [{ dates, data: a.map((v, i) => (v == null || b[i] == null ? null : v - b[i])), borderColor: "#f59e0b", borderWidth: 2, label: `${assetA.label}-${assetB.label}` }];
+    return [{ dates, data: a.map((v, i) => (v == null || b[i] == null ? null : v - b[i])), borderColor: "var(--chart-3)", borderWidth: 2, label: `${assetA.label}-${assetB.label}` }];
   }, [rebasedA, rebasedB, priceMode, assetA.label, assetB.label]);
 
   return (

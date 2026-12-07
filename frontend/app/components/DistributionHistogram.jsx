@@ -111,7 +111,7 @@ function Plot({ model, width, height, logY, format, pivot, colors, marker, selec
   }
 
   const isSel = (b) => selected && Math.abs(b.lower - selected.lower) < w / 1000;
-  const grid = "rgba(55,65,81,0.35)";
+  const grid = "var(--chart-grid)";
   const tick = { fontSize: 10, fill: "var(--text-secondary)", fontFamily: "var(--font-family-mono)" };
   const markerIn = marker?.value != null && marker.value >= lo && marker.value <= hi;
 

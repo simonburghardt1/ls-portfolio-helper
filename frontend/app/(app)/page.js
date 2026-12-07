@@ -170,7 +170,7 @@ export default function DashboardPage() {
               datasets={[{
                 label: chartSeries.name,
                 data: chartSeries.values,
-                borderColor: "#3b82f6", // --chart-1 (canvas can't resolve CSS vars — see globals.css chart-series tokens)
+                borderColor: "var(--chart-1)",
                 borderWidth: 2,
               }]}
             />

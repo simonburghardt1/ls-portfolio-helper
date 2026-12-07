@@ -206,7 +206,7 @@ function BasketCard({ basket: b, series }) {
 function ScoreBar({ score, color }) {
   return (
     <div style={{ position: "relative", flex: 1, maxWidth: 90, height: 4, background: "var(--bg-surface)" }}>
-      <div style={{ position: "absolute", left: "40%", width: "20%", top: 0, bottom: 0, background: "rgba(255,255,255,0.06)" }} />
+      <div style={{ position: "absolute", left: "40%", width: "20%", top: 0, bottom: 0, background: "var(--band-subtle)" }} />
       <div style={{ position: "absolute", left: 0, top: 0, bottom: 0, width: `${Math.max(0, Math.min(100, score))}%`, background: color }} />
     </div>
   );

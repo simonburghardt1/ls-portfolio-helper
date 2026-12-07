@@ -56,7 +56,7 @@ export default function KitPage() {
           </Row>
           <Row label="Chips">
             {chips.map((c, i) => (
-              <Chip key={c} color={["#3b82f6", "#10b981"][i % 2]} onRemove={() => setChips(chips.filter((x) => x !== c))}>{c}</Chip>
+              <Chip key={c} color={["var(--chart-1)", "var(--chart-2)"][i % 2]} onRemove={() => setChips(chips.filter((x) => x !== c))}>{c}</Chip>
             ))}
             <Chip>static</Chip>
           </Row>

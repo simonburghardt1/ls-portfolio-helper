@@ -23,70 +23,12 @@ class AtrOut(BaseModel):
     closes: list[float | None] | None = None
 
 
-class HistogramBinOut(BaseModel):
-    range_label: str
-    lower: float | None
-    upper: float | None
-    count: int
-    probability: float
-    cumulative_pct: float
-    dates: list[str]
-
-
-class NormalCheckOut(BaseModel):
-    sigma: int
-    upper: float
-    lower: float
-    actual_count: int
-    actual_pct: float
-    normal_pct: float
-
-
-class PercentileOut(BaseModel):
-    p: int
-    value: float
-
-
-class BreakdownGroupOut(BaseModel):
-    avg: float
-    count: int
-    freq_pct: float
-    freq_adjusted: float
-
-
-class BreakdownOut(BaseModel):
-    positive: BreakdownGroupOut | None = None
-    negative: BreakdownGroupOut | None = None
-    zero: BreakdownGroupOut | None = None
-
-
-class StatsOut(BaseModel):
-    mean: float | None = None
-    std_error: float | None = None
-    median: float | None = None
-    mode: float | None = None
-    stdev: float | None = None
-    variance: float | None = None
-    kurtosis: float | None = None
-    skewness: float | None = None
-    range: float | None = None
-    min: float | None = None
-    max: float | None = None
-    sum: float | None = None
-    count: int | None = None
-
-
 class PriceSeriesOut(BaseModel):
     dates: list[str]
     values: list[float]
 
 
 class DistributionOut(BaseModel):
-    bins: list[HistogramBinOut]
-    stats: StatsOut
-    normal_check: list[NormalCheckOut]
-    percentiles: list[PercentileOut]
-    breakdown: BreakdownOut
     prices: PriceSeriesOut = PriceSeriesOut(dates=[], values=[])
     # The returns themselves (weekly: week-ending dates; daily: trading days) — the frontend histogram bins these
     returns: PriceSeriesOut = PriceSeriesOut(dates=[], values=[])

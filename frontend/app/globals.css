@@ -108,6 +108,15 @@
   --positive:  #34d399;
   --negative:  #f2585c;
   --caution:   #f59e0b;
+  --positive-tint: rgba(52, 211, 153, 0.18);  /* --positive at 18%: badge fills */
+  --negative-tint: rgba(242, 88, 92, 0.18);   /* --negative at 18% */
+
+  /* ── Overlays and fine lines ── */
+  --chart-grid:     rgba(55, 65, 81, 0.35);    /* grid lines in charts */
+  --shadow-overlay: 0 8px 24px rgba(0, 0, 0, 0.35); /* menus, popovers, chart tooltips */
+  --hover-fill:     rgba(139, 144, 150, 0.12); /* hover highlight on a chart column */
+  --focus-ring:     rgba(139, 144, 150, 0.35); /* inset outline of a selected card */
+  --band-subtle:    rgba(255, 255, 255, 0.06); /* a faint band inside a track (e.g. the 40-60 regime zone) */
 
   /* ── Chart series (categorical) — for multi-line/multi-series charts.
      Order matters: series 1 gets --chart-1, series 2 gets --chart-2, etc.
@@ -118,8 +127,11 @@
      uses --chart-1 only. These are categorical/qualitative colors, not
      semantic ones — unlike --positive/--negative, reusing green or red
      here does not mean "gain" or "loss", only "series N". Canvas-based
-     charts (lightweight-charts) can't consume CSS vars — copy the literal
-     hex there and keep it in sync with this list. ── */
+     charts (lightweight-charts) can't read CSS vars themselves; LineChart
+     and RegimeChart resolve them (lib/cssColor.js), so pass var(--chart-n).
+
+     Colours in JS/JSX go through these tokens: eslint.config.mjs rejects hex
+     and rgb()/rgba() literals there (older files are listed as exceptions). ── */
   --chart-1:  #3b82f6; /* blue */
   --chart-2:  #10b981; /* green */
   --chart-3:  #f59e0b; /* amber */

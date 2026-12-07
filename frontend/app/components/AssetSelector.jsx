@@ -16,7 +16,7 @@ import Button from "@/app/components/Button";
 
 const SELECT_STYLE = {
   background: "var(--bg-surface)", border: "1px solid var(--border)", borderRadius: "var(--radius-none)",
-  color: "#e5e7eb", fontSize: 13, padding: "6px 10px", cursor: "pointer", width: 220,
+  color: "var(--text-primary)", fontSize: 13, padding: "6px 10px", cursor: "pointer", width: 220,
 };
 
 // A typed ticker is applied on Enter or when the field loses focus, not on every keystroke

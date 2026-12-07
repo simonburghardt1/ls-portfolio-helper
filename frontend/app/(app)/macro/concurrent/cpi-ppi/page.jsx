@@ -63,7 +63,7 @@ function fmtP(v) {
 
 const TIP_STYLE = { background: "var(--bg-elevated)", border: "1px solid var(--border)", padding: "8px 12px", fontSize: 12 };
 const AXIS_TICK = { fontSize: 10, fill: "var(--text-secondary)" };
-const GRID = "rgba(55,65,81,0.35)";
+const GRID = "var(--chart-grid)";
 
 function BarTooltip({ active, payload, label }) {
   if (!active || !payload?.length) return null;
@@ -86,7 +86,7 @@ function TimeBars({ data, dataKey, name, colorOf, target }) {
         <CartesianGrid strokeDasharray="3 3" stroke={GRID} />
         <XAxis dataKey="date" tick={AXIS_TICK} tickLine={false} interval={Math.max(0, Math.floor(data.length / 8))} />
         <YAxis tick={AXIS_TICK} tickLine={false} tickFormatter={(v) => v.toFixed(1) + "%"} />
-        <Tooltip content={<BarTooltip />} cursor={{ fill: "rgba(139,144,150,0.12)" }} />
+        <Tooltip content={<BarTooltip />} cursor={{ fill: "var(--hover-fill)" }} />
         <ReferenceLine y={0} stroke="var(--border)" />
         {target != null && (
           <ReferenceLine y={target} stroke="var(--text-secondary)" strokeDasharray="4 4" label={{ value: "target", fill: "var(--text-secondary)", fontSize: 10, position: "insideTopRight" }} />

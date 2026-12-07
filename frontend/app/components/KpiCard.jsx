@@ -68,7 +68,7 @@ export default function KpiCard({ id, label, value, formatted, unit, change, goo
                 cursor: interactive ? "pointer" : "default",
                 textAlign: "left",
                 transition: "border-color 0.15s ease, box-shadow 0.15s ease",
-                boxShadow: interactive && isSelected ? "inset 0 0 0 1px rgba(139,144,150,0.35)" : "none",
+                boxShadow: interactive && isSelected ? "inset 0 0 0 1px var(--focus-ring)" : "none",
             }}
         >
             <div style={{ fontFamily: "var(--font-family-sans)", fontSize: "var(--text-label-size)", color: "var(--text-secondary)", marginBottom: small ? 4 : 12, textTransform: "uppercase", letterSpacing: "var(--text-label-tracking)", fontWeight: "var(--text-label-weight)" }}>

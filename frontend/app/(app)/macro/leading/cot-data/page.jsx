@@ -39,6 +39,8 @@ const RANGES = [
 
 const NET_COLOR = "var(--chart-1)";
 const PRICE_COLOR = "var(--caution)";
+// heatColor alpha is 0.08 + t × 0.57: this t gives the COT gauge bands their 0.18
+const GAUGE_TINT = 0.1 / 0.57;
 const POSITION_SERIES = [
   { key: "long_pos", label: "Long", color: "var(--positive)" },
   { key: "short_pos", label: "Short", color: "var(--negative)" },
@@ -293,8 +295,8 @@ function IndexGauge({ value }) {
   return (
     <div style={{ display: "flex", alignItems: "center", gap: 10, justifyContent: "flex-end" }}>
       <div style={{ position: "relative", width: 80, height: 8, background: "var(--bg-elevated)" }}>
-        <div style={{ position: "absolute", left: 0, top: 0, bottom: 0, width: "20%", background: "rgba(37,99,235,0.18)" }} />
-        <div style={{ position: "absolute", right: 0, top: 0, bottom: 0, width: "20%", background: "rgba(234,88,12,0.18)" }} />
+        <div style={{ position: "absolute", left: 0, top: 0, bottom: 0, width: "20%", background: heatColor(-GAUGE_TINT, 1, "diverging") }} />
+        <div style={{ position: "absolute", right: 0, top: 0, bottom: 0, width: "20%", background: heatColor(GAUGE_TINT, 1, "diverging") }} />
         <div
           style={{
             position: "absolute", top: -3, bottom: -3, width: 3, left: `calc(${value}% - 1.5px)`,

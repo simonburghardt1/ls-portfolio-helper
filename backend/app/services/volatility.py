@@ -12,16 +12,14 @@ holding's own ATR% — the same shape as basket_regime.py's _basket_vix (weighte
 across a ThreadPoolExecutor-parallelized per-ticker fetch), just over plain OHLC price
 history instead of a live options chain.
 
-Distribution of Returns' methodology (weekly returns, the ±3sigma/12-bin histogram, the
-descriptive-stats block, the normal-distribution empirical-rule check, the percentile
-table, the positive/negative/zero breakdown) is taken directly from the user's own
-reference workbook, not invented here — see the DoR tab of their analysis template.
+Distribution of Returns returns the price series and its daily or weekly returns. The
+histogram and the statistics are computed in the browser (DistributionHistogram,
+DistributionStats in lib/stats.js), so the API doesn't send them.
 """
 import logging
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone, timedelta
 
-import numpy as np
 import pandas as pd
 from sqlalchemy.orm import Session
 
@@ -40,13 +38,6 @@ WINDOW_WEEKS = {"1y": 52, "3y": 156, "5y": 260, "max": None}
 # Trading days per window, for daily returns
 WINDOW_DAYS = {"1y": 252, "3y": 756, "5y": 1260, "max": None}
 FREQS = ("weekly", "daily")
-
-# Bin edges as multiples of stdev away from the mean, per the reference workbook's DoR tab.
-SIGMA_STEPS = [-3, -2.4, -1.8, -1.2, -0.6, 0, 0.6, 1.2, 1.8, 2.4, 3]
-
-PERCENTILE_LEVELS = [1, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55, 60, 65, 70, 75, 80, 85, 90, 95, 99]
-
-NORMAL_PCT = {1: 0.6827, 2: 0.9545, 3: 0.9973}
 
 
 def _true_range(df_ohlc: pd.DataFrame) -> pd.Series:
@@ -139,93 +130,14 @@ def compute_atr_series(db: Session, asset_type: str, asset_id: str, freq: str = 
     return {"dates": dates, "values": values, "current": current, "closes": closes}
 
 
-def _bin_edges(mean: float, stdev: float) -> list[float]:
-    return [mean + k * stdev for k in SIGMA_STEPS]
-
-
-def _histogram(returns: pd.Series, mean: float, stdev: float) -> list[dict]:
-    edges = _bin_edges(mean, stdev)
-    n = len(returns)
-    bins = []
-
-    def pct(v: float) -> str:
-        return f"{v * 100:.2f}%"
-
-    def dates_for(mask: pd.Series) -> list[str]:
-        return [d.strftime("%Y-%m-%d") for d in returns.index[mask]]
-
-    # Below the lowest edge
-    mask = returns <= edges[0]
-    bins.append({"range_label": f"Less than {pct(edges[0])}", "lower": None, "upper": edges[0], "count": int(mask.sum()), "dates": dates_for(mask)})
-
-    for lo, hi in zip(edges[:-1], edges[1:]):
-        mask = (returns > lo) & (returns <= hi)
-        bins.append({"range_label": f"{pct(lo)} to {pct(hi)}", "lower": lo, "upper": hi, "count": int(mask.sum()), "dates": dates_for(mask)})
-
-    # Above the highest edge
-    mask = returns > edges[-1]
-    bins.append({"range_label": f"Greater than {pct(edges[-1])}", "lower": edges[-1], "upper": None, "count": int(mask.sum()), "dates": dates_for(mask)})
-
-    cumulative = 0
-    for b in bins:
-        b["probability"] = round(b["count"] / n, 4) if n else 0.0
-        cumulative += b["count"]
-        b["cumulative_pct"] = round(cumulative / n, 4) if n else 0.0
-        b["lower"] = round(b["lower"], 4) if b["lower"] is not None else None
-        b["upper"] = round(b["upper"], 4) if b["upper"] is not None else None
-    return bins
-
-
-def _normal_check(returns: pd.Series, mean: float, stdev: float) -> list[dict]:
-    n = len(returns)
-    out = []
-    for k, normal_pct in NORMAL_PCT.items():
-        upper = mean + k * stdev
-        lower = mean - k * stdev
-        actual_count = int(((returns > lower) & (returns < upper)).sum())
-        out.append({
-            "sigma": k,
-            "upper": round(upper, 4),
-            "lower": round(lower, 4),
-            "actual_count": actual_count,
-            "actual_pct": round(actual_count / n, 4) if n else 0.0,
-            "normal_pct": normal_pct,
-        })
-    return out
-
-
-def _percentiles(returns: pd.Series) -> list[dict]:
-    values = returns.to_numpy()
-    return [
-        {"p": p, "value": round(float(np.percentile(values, p)), 4)}
-        for p in PERCENTILE_LEVELS
-    ]
-
-
-def _breakdown(returns: pd.Series) -> dict:
-    n = len(returns)
-
-    def group(mask: pd.Series) -> dict:
-        subset = returns[mask]
-        count = int(len(subset))
-        avg = float(subset.mean()) if count else 0.0
-        freq_pct = round(count / n, 4) if n else 0.0
-        return {"avg": round(avg, 4), "count": count, "freq_pct": freq_pct, "freq_adjusted": round(avg * freq_pct, 4)}
-
-    return {
-        "positive": group(returns > 0),
-        "negative": group(returns < 0),
-        "zero": group(returns == 0),
-    }
-
-
 def compute_return_distribution(db: Session, asset_type: str, asset_id: str, window: str, freq: str = "weekly") -> dict:
     return distribution_from_close(get_price_series(db, asset_type, asset_id, _fetch_start()), window, freq)
 
 
 def distribution_from_close(close: pd.Series, window: str, freq: str = "weekly") -> dict:
-    """Return distribution of any daily close/value series (an asset, a portfolio's value)."""
-    empty = {"bins": [], "stats": {}, "normal_check": [], "percentiles": [], "breakdown": {}, "prices": {"dates": [], "values": []}}
+    """Daily or weekly returns of any daily close/value series (an asset, a portfolio's value) over
+    the window, and the prices they come from."""
+    empty = {"prices": {"dates": [], "values": []}, "returns": {"dates": [], "values": []}}
 
     if close.empty:
         return empty
@@ -247,34 +159,9 @@ def distribution_from_close(close: pd.Series, window: str, freq: str = "weekly")
     if len(returns) < 2:
         return empty
 
-    mean = float(returns.mean())
-    stdev = float(returns.std())
-    n = len(returns)
-
-    stats = {
-        "mean": round(mean, 4),
-        "std_error": round(float(stdev / np.sqrt(n)), 4) if n else None,
-        "median": round(float(returns.median()), 4),
-        "mode": round(float(returns.mode().iloc[0]), 4) if not returns.mode().empty and returns.duplicated().any() else None,
-        "stdev": round(stdev, 4),
-        "variance": round(float(returns.var()), 4),
-        "kurtosis": round(float(returns.kurt()), 4) if n > 3 else None,
-        "skewness": round(float(returns.skew()), 4) if n > 2 else None,
-        "range": round(float(returns.max() - returns.min()), 4),
-        "min": round(float(returns.min()), 4),
-        "max": round(float(returns.max()), 4),
-        "sum": round(float(returns.sum()), 4),
-        "count": n,
-    }
-
     price_window = prices.loc[returns.index[0]:]
 
     return {
-        "bins": _histogram(returns, mean, stdev),
-        "stats": stats,
-        "normal_check": _normal_check(returns, mean, stdev),
-        "percentiles": _percentiles(returns),
-        "breakdown": _breakdown(returns),
         "prices": {
             "dates": [d.strftime("%Y-%m-%d") for d in price_window.index],
             "values": [round(float(v), 4) for v in price_window],
