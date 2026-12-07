@@ -15,6 +15,7 @@
  *   id, label, value, formatted, unit, change, good_direction: as above
  *   changeLabel: unit label next to the change value (default "MoM"); pass e.g.
  *                "1D" for a day-over-day delta instead of month-over-month.
+ *   decimals:    digits for `value` and `change` (default 2)
  *   onClick, isSelected: interactive-only, ignored when onClick is omitted
  *   small:       bool — denser padding/font for multi-tile strips
  *   valueColor:  optional explicit color override for the main value
@@ -27,15 +28,15 @@
  *                Basket overview's regime score + Uptrend/Ranging/Downtrend label below
  *                the 1D/YTD change). Unlike `caption`, never suppressed by `change`.
  */
-export default function KpiCard({ id, label, value, formatted, unit, change, good_direction, changeLabel = "MoM", onClick, isSelected, small = false, valueColor, caption, footer }) {
-    const display = formatted ?? (value == null ? "--" : Number(value).toFixed(2));
+export default function KpiCard({ id, label, value, formatted, unit, change, good_direction, changeLabel = "MoM", onClick, isSelected, small = false, valueColor, caption, footer, decimals = 2 }) {
+    const display = formatted ?? (value == null ? "--" : Number(value).toFixed(decimals));
 
     let changeEl = null;
     if (change != null) {
         const isGood = good_direction === "down" ? change < 0 : change > 0;
         const color = isGood ? "var(--positive)" : "var(--negative)";
         const arrow = change > 0 ? "▲" : "▼";
-        const absChange = Math.abs(change).toFixed(2);
+        const absChange = Math.abs(change).toFixed(decimals);
         changeEl = (
             <div style={{ fontFamily: "var(--font-family-mono)", fontSize: "var(--text-data-sm-size)", fontWeight: "var(--text-data-sm-weight)", color, marginTop: 8, display: "flex", alignItems: "center", gap: 3 }}>
                 <span>{arrow}</span>

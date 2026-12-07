@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import LineChart from "@/app/components/LineChart";
 import Page from "@/app/components/Page";
 import PageHeader from "@/app/components/PageHeader";
@@ -11,10 +12,8 @@ import Select from "@/app/components/Select";
 import SignBars from "@/app/components/SignBars";
 import StateMessage from "@/app/components/StateMessage";
 import SeriesLegend from "@/app/components/SeriesLegend";
-import { authFetch } from "@/app/lib/api";
+import { api } from "@/app/lib/api";
 import { fmtPct, signColor } from "@/app/lib/format";
-
-const API = "http://localhost:8000";
 
 const CORR = {
   debt_sp500: { label: "Debt & S&P 500", color: "var(--chart-1)" },
@@ -32,19 +31,16 @@ export default function DebtPage() {
   const [seriesId, setSeriesId] = useState("FYGFD");
   const [showGdp, setShowGdp] = useState(false);
 
-  const [series, setSeries] = useState(null);
-  const [correlation, setCorrelation] = useState(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(null);
-
-  useEffect(() => {
-    Promise.all([
-      authFetch(`${API}/api/debt/series`).then((r) => r.json()),
-      authFetch(`${API}/api/debt/market-correlation`).then((r) => r.json()),
-    ])
-      .then(([s, c]) => { setSeries(s.series); setCorrelation(c); setLoading(false); })
-      .catch((e) => { setError(e.message); setLoading(false); });
-  }, []);
+  // One query per tab, so a failing correlation source can't blank the Debt tab.
+  const seriesQ = useQuery({ queryKey: ["debt-series"], queryFn: () => api.get("/api/debt/series") });
+  const corrQ = useQuery({
+    queryKey: ["debt-market-correlation"],
+    queryFn: () => api.get("/api/debt/market-correlation"),
+    enabled: tab === "correlation",
+  });
+  const series = seriesQ.data?.series;
+  const correlation = corrQ.data;
+  const active = tab === "debt" ? seriesQ : corrQ;
 
   const selected = series?.[seriesId];
   const corrDates = correlation?.years?.map((y) => `${y}-01-01`) ?? [];
@@ -62,8 +58,8 @@ export default function DebtPage() {
         onChange={setTab}
       />
 
-      {loading && <StateMessage kind="loading" />}
-      {error && <StateMessage kind="error">{error}</StateMessage>}
+      {active.isPending && <StateMessage kind="loading" />}
+      {active.isError && <StateMessage kind="error">{active.error.message}</StateMessage>}
 
       {tab === "debt" && series && (
         <>

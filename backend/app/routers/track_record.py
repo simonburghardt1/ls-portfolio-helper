@@ -23,6 +23,7 @@ from app.services.track_record import (
     fetch_fx_rate,
     fetch_prices,
     fetch_ticker_info,
+    option_expiry,
 )
 
 router = APIRouter(prefix="/api/track-record", tags=["track-record"])
@@ -77,6 +78,53 @@ def _owned(db: Session, model, user: User, row_id: int):
     row = db.get(model, row_id)
     return row if row is not None and row.user_id == user.id else None
 
+EXPIRED_COMMENT = "Expired (auto-closed at 0)"
+
+
+def _close_expired_options(db: Session, user: User) -> None:
+    """Options still open after their expiry date are closed at 0 on the expiry day: a long
+    loses its premium, a short keeps it (what the broker books for an option that expires
+    out of the money). Dated and sized like IBKR's own expiry record, so a later IBKR import
+    of the same expiry is skipped as a duplicate."""
+    today = datetime.date.today()
+    closed = False
+    for pos in db.query(LivePosition).filter(LivePosition.user_id == user.id).all():
+        expiry = option_expiry(pos.ticker)
+        if expiry is None or expiry >= today:
+            continue
+        exists = db.query(RealizedTrade).filter(
+            RealizedTrade.user_id    == user.id,
+            RealizedTrade.ticker     == pos.ticker.upper(),
+            RealizedTrade.entry_date == pos.entry_date,
+            RealizedTrade.exit_date  == expiry,
+            RealizedTrade.shares     == pos.shares,
+        ).first()
+        if not exists:
+            pnl_per_share, _ = compute_trade_pnl(pos.side, pos.shares, pos.avg_price_in, 0.0)
+            pnl_dollar = round(pnl_per_share * 100, 2)   # 1 contract = 100 shares
+            pnl_pct = -100.0 if pos.side == "long" else 100.0   # the whole premium, lost or kept
+            db.add(RealizedTrade(
+                user_id         = user.id,
+                ticker          = pos.ticker.upper(),
+                company_name    = pos.company_name,
+                side            = pos.side,
+                shares          = pos.shares,
+                avg_entry_price = pos.avg_price_in,
+                avg_exit_price  = 0.0,
+                entry_date      = pos.entry_date,
+                exit_date       = expiry,
+                pnl_dollar      = pnl_dollar,
+                pnl_pct         = pnl_pct,
+                win_score       = 1 if pnl_dollar >= 0 else -1,
+                comment         = EXPIRED_COMMENT,
+                created_at      = datetime.datetime.now(timezone.utc),
+            ))
+        db.delete(pos)
+        closed = True
+    if closed:
+        db.commit()
+
+
 def _pos_to_dict(pos: LivePosition, current_price: float | None) -> dict:
     metrics = compute_position_metrics(pos, current_price)
     return {
@@ -127,6 +175,7 @@ async def ticker_info(ticker: str):
 
 @router.get("/positions")
 async def list_positions(db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    _close_expired_options(db, user)
     positions = db.query(LivePosition).filter(LivePosition.user_id == user.id).order_by(LivePosition.entry_date.asc(), LivePosition.id.asc()).all()
     if not positions:
         return []
@@ -138,6 +187,7 @@ async def list_positions(db: Session = Depends(get_db), user: User = Depends(get
 @router.get("/positions/volatility")
 async def positions_volatility(weeks: int = 52, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
     """Variance-covariance + correlation matrices for current live positions."""
+    _close_expired_options(db, user)
     positions = db.query(LivePosition).filter(LivePosition.user_id == user.id).all()
     stock_pos = [p for p in positions if " " not in p.ticker]
     if not stock_pos:
@@ -485,6 +535,7 @@ def _history_closes(tickers: tuple, start: str):
 @router.get("/equity/performance")
 async def equity_performance(db: Session = Depends(get_db), user: User = Depends(get_current_user)):
     """Weekly cumulative PnL from realized trades + current unrealized, with no gaps."""
+    _close_expired_options(db, user)
     trades        = db.query(RealizedTrade).filter(RealizedTrade.user_id == user.id).order_by(RealizedTrade.exit_date.asc()).all()
     positions     = db.query(LivePosition).filter(LivePosition.user_id == user.id).all()
     entries       = db.query(EquityEntry).filter(EquityEntry.user_id == user.id).order_by(EquityEntry.date.asc()).all()

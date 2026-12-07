@@ -7,11 +7,10 @@ GET /api/gdp/market-correlation  – Real GDP YoY vs. S&P 500 YoY, plus rolling
                                     10Y correlation at 0-4 quarter lags
 """
 
+import asyncio
 import logging
-import re
 from datetime import datetime, timezone, timedelta
 
-import httpx
 import pandas as pd
 import yfinance as yf
 from fastapi import APIRouter, Depends
@@ -41,7 +40,7 @@ REGIONS: dict[str, dict] = {
     "US": {
         "label": "United States", "unit": "Billions of USD",
         "gdp": {"nominal": "GDP", "real": "GDPC1"},
-        "market": {"type": "multpl", "name": "S&P 500"},
+        "market": {"type": "sp500", "name": "S&P 500"},
     },
     "UK": {
         "label": "United Kingdom", "unit": "Millions of GBP",
@@ -65,72 +64,19 @@ REGIONS: dict[str, dict] = {
     },
 }
 
-# Real (not period-average) monthly S&P 500 index levels, back to 1871 — from
-# multpl.com's public table (sourced from Robert Shiller's dataset). Used
-# instead of FRED (whose own "SP500" series only starts 2016-08, and whose
-# OECD-sourced "SPASTT01USQ661N" is a quarterly *average*, not a point-in-time
-# level, which distorts lag/lead correlation timing).
-SP500_HISTORY_CACHE_KEY = "SP500_MULTPL_MONTHLY"
-SP500_HISTORY_URL = "https://www.multpl.com/s-p-500-historical-prices/table/by-month"
-SP500_HISTORY_HEADERS = {
-    "User-Agent": (
-        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
-        "(KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36"
-    ),
-}
+# S&P 500 monthly level = average of the month's daily closes (^GSPC from yfinance, back to
+# 1927). Until 2026-12 this came from multpl.com, whose monthly table is the same monthly
+# average (matches ^GSPC to within 0.001% since 1950); multpl stopped accepting connections.
+SP500_TICKER = "^GSPC"
+SP500_CACHE_KEY = "SP500_YFINANCE_MONTHLY_AVG"
 
 CORR_WINDOW_QUARTERS = 40   # 10 years of quarterly data
 LAGS = [0, 1, 2, 3, 4]      # quarters the S&P side is shifted back before correlating
 
 
-async def _scrape_sp500_history() -> dict:
-    """Monthly S&P 500 index levels (real, point-in-time), oldest first."""
-    async with httpx.AsyncClient(headers=SP500_HISTORY_HEADERS, timeout=30, follow_redirects=True) as client:
-        resp = await client.get(SP500_HISTORY_URL)
-        resp.raise_for_status()
-
-    rows = re.findall(r"<tr[^>]*>.*?</tr>", resp.text, re.S)
-    parsed: list[tuple[str, float]] = []
-    for row in rows:
-        cells = re.findall(r"<td[^>]*>(.*?)</td>", row, re.S)
-        if len(cells) != 2:
-            continue
-        date_txt = re.sub(r"<[^>]+>", "", cells[0]).strip()
-        val_txt = re.sub(r"<[^>]+>", "", cells[1])
-        val_txt = re.sub(r"&#x2002;|,|\s", "", val_txt)
-        try:
-            date = datetime.strptime(date_txt, "%b %d, %Y")
-            value = float(val_txt)
-        except (ValueError, TypeError):
-            continue
-        parsed.append((date.strftime("%Y-%m-%d"), value))
-
-    parsed.sort(key=lambda p: p[0])
-    return {"dates": [p[0] for p in parsed], "values": [p[1] for p in parsed]}
-
-
 async def _get_sp500_history(db: Session) -> dict:
-    """Cached wrapper around _scrape_sp500_history, reusing the generic MacroCache table."""
-    cached: MacroCache | None = db.get(MacroCache, SP500_HISTORY_CACHE_KEY)
-    if cached:
-        age = datetime.now(timezone.utc) - cached.fetched_at.replace(tzinfo=timezone.utc)
-        if age < timedelta(hours=24 * 7):
-            return {"dates": cached.dates, "values": cached.values}
-
-    payload = await _scrape_sp500_history()
-    if not payload["dates"]:
-        if cached:
-            return {"dates": cached.dates, "values": cached.values}
-        raise RuntimeError("Failed to scrape S&P 500 history and no cache available.")
-
-    if cached:
-        cached.dates = payload["dates"]
-        cached.values = payload["values"]
-        cached.fetched_at = datetime.now(timezone.utc)
-    else:
-        db.add(MacroCache(series_id=SP500_HISTORY_CACHE_KEY, dates=payload["dates"], values=payload["values"]))
-    db.commit()
-    return payload
+    """Monthly S&P 500 levels (monthly average of daily closes, dated the 1st), oldest first."""
+    return await _cached_monthly(db, SP500_CACHE_KEY, lambda: _download_yfinance_monthly(SP500_TICKER, how="mean"))
 
 
 def _pct_change(values: list[float | None], periods: int) -> list[float | None]:
@@ -178,7 +124,7 @@ async def get_gdp_series(region: str = "US", db: Session = Depends(get_db)):
 async def _get_market_history(db: Session, cfg: dict) -> dict:
     """Returns {'dates': [...monthly...], 'values': [...]} regardless of source type."""
     m = cfg["market"]
-    if m["type"] == "multpl":
+    if m["type"] == "sp500":
         return await _get_sp500_history(db)
     if m["type"] == "fred-daily":
         daily = await get_series(db, fred, m["series_id"], ttl_hours=24 * 7)
@@ -194,8 +140,9 @@ def _resample_daily_to_monthly(data: dict) -> dict:
     return {"dates": [d.strftime("%Y-%m-%d") for d in m.index], "values": [float(v) for v in m]}
 
 
-def _download_yfinance_monthly(ticker: str) -> dict:
-    """Real (point-in-time) daily closes -> resampled to last-trading-day-of-month."""
+def _download_yfinance_monthly(ticker: str, how: str = "last") -> dict:
+    """Daily closes resampled to monthly: how="last" is the last trading day's close (dated
+    month-end), how="mean" the average of the month's closes (dated the 1st)."""
     raw = yf.download(ticker, period="max", interval="1d", auto_adjust=True, progress=False)
     if raw.empty:
         return {"dates": [], "values": []}
@@ -203,26 +150,36 @@ def _download_yfinance_monthly(ticker: str) -> dict:
         close = raw["Close"][ticker] if ticker in raw["Close"].columns else raw["Close"].iloc[:, 0]
     else:
         close = raw["Close"]
-    monthly = close.dropna().resample("ME").last().dropna()
+    close = close.dropna()
+    monthly = (close.resample("MS").mean() if how == "mean" else close.resample("ME").last()).dropna()
     return {
         "dates":  [d.strftime("%Y-%m-%d") for d in monthly.index],
-        "values": [float(v) for v in monthly],
+        "values": [round(float(v), 2) if how == "mean" else float(v) for v in monthly],
     }
 
 
 async def _get_yfinance_monthly_history(db: Session, ticker: str, cache_key: str) -> dict:
-    """Cached wrapper around _download_yfinance_monthly, same convention as _get_sp500_history."""
+    return await _cached_monthly(db, cache_key, lambda: _download_yfinance_monthly(ticker))
+
+
+async def _cached_monthly(db: Session, cache_key: str, download) -> dict:
+    """Serve a monthly series from MacroCache for a week, then download it again. If the
+    download fails or comes back empty, keep serving the old copy rather than failing."""
     cached: MacroCache | None = db.get(MacroCache, cache_key)
     if cached:
         age = datetime.now(timezone.utc) - cached.fetched_at.replace(tzinfo=timezone.utc)
         if age < timedelta(hours=24 * 7):
             return {"dates": cached.dates, "values": cached.values}
 
-    payload = _download_yfinance_monthly(ticker)
+    try:
+        payload = await asyncio.to_thread(download)
+    except Exception as exc:
+        log.warning("monthly market history %s: download failed: %s", cache_key, exc)
+        payload = {"dates": [], "values": []}
     if not payload["dates"]:
         if cached:
             return {"dates": cached.dates, "values": cached.values}
-        raise RuntimeError(f"Failed to download {ticker} from yfinance and no cache available.")
+        raise RuntimeError(f"No data for {cache_key} and no cache available.")
 
     if cached:
         cached.dates = payload["dates"]
@@ -270,7 +227,7 @@ def _compute_gdp_market_correlation(gdp_data: dict, market_data: dict) -> dict:
     sp500_s = sp500_qend.copy()
     # Normalize to the 1st of the (shifted) month — market_data dates may be
     # month-*end* (e.g. yfinance/FRED-daily resampled via .resample("ME").last())
-    # or already month-*start* (multpl's scrape), so day-of-month must be
+    # or already month-*start* (the S&P monthly average), so day-of-month must be
     # dropped explicitly rather than assumed, or the join with GDP's
     # always-day-1 dates silently produces zero matches.
     sp500_s.index = (sp500_s.index - pd.DateOffset(months=2)).to_period("M").to_timestamp()

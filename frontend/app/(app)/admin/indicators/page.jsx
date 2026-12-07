@@ -296,17 +296,22 @@ export default function IndicatorsAdminPage() {
                       );
                     })}
                   </div>
-                ) : !ind.isCot && !ind.isCpiPpi ? (
-                  // Flat status (NFIB)
+                ) : !ind.isCot && !ind.isCpiPpi && !ind.isRegime ? (
+                  // Flat status (NFIB, Basket Regime). Value and fetch time only where the
+                  // endpoint reports them — the regime tables have neither.
                   <div style={{ display: "flex", gap: 24, flexWrap: "wrap" }}>
                     <StatusItem label="Data Points" value={status?.count      ?? "—"} />
                     <StatusItem label="Latest Date"  value={status?.latest_date ?? "—"} />
-                    <StatusItem label="Latest Value" value={status?.latest_value != null ? status.latest_value.toFixed(1) : "—"} />
-                    <StatusItem
-                      label="Last Fetched"
-                      value={status?.fetched_at ? formatRelative(status.fetched_at) : "Never"}
-                      valueColor={status?.fetched_at ? "#6b7280" : "#f59e0b"}
-                    />
+                    {status && "latest_value" in status && (
+                      <StatusItem label="Latest Value" value={status.latest_value != null ? status.latest_value.toFixed(1) : "—"} />
+                    )}
+                    {status && "fetched_at" in status && (
+                      <StatusItem
+                        label="Last Fetched"
+                        value={status.fetched_at ? formatRelative(status.fetched_at) : "Never"}
+                        valueColor={status.fetched_at ? "#6b7280" : "#f59e0b"}
+                      />
+                    )}
                   </div>
                 ) : null }
 

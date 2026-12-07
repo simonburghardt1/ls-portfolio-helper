@@ -116,6 +116,7 @@ export default function DashboardPage() {
                   label={k.name}
                   value={k.value}
                   unit={k.unit}
+                  decimals={k.decimals}
                   change={k.change}
                   good_direction={k.good_direction}
                   onClick={handleCardClick}

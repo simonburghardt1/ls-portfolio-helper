@@ -6,6 +6,8 @@ from app.core.config import settings
 from app.db.session import get_db
 from app.services.fred import FredClient
 from app.services.macro_cache import get_series
+from app.models.ism import IsmMfgReport
+from app.models.ism_services import IsmSvcReport
 
 router = APIRouter()
 fred = FredClient(api_key=settings.FRED_API_KEY)
@@ -19,13 +21,29 @@ SERIES_MAP = {
     # ── Inflation ────────────────────────────────────────────────────────────
     "US_CPI_YOY":  {"fred_code": "CPIAUCSL", "name": "US CPI YoY",        "unit": "%",     "transform": "yoy",      "good_direction": "down", "group": "Inflation",  "daily": False},
     "US_PPI_YOY":  {"fred_code": "PPIACO",   "name": "US PPI YoY",        "unit": "%",     "transform": "yoy",      "good_direction": "down", "group": "Inflation",  "daily": False},
-    "ISM_MFG_PRC": {"fred_code": "NAPMPRI",  "name": "ISM Mfg Prices",    "unit": "index", "transform": None,       "good_direction": "down", "group": "Inflation",  "daily": False},
-    "ISM_SVC_PRC": {"fred_code": "NMFPRI",   "name": "ISM Svc Prices",    "unit": "index", "transform": None,       "good_direction": "down", "group": "Inflation",  "daily": False},
+    # FRED retired its ISM series (NAPMPRI/NMFPRI return 400); the Prices index comes from our own ISM reports.
+    "ISM_MFG_PRC": {"ism_model": IsmMfgReport, "name": "ISM Mfg Prices", "unit": "index", "transform": None,  "good_direction": "down", "group": "Inflation",  "daily": False, "decimals": 1},
+    "ISM_SVC_PRC": {"ism_model": IsmSvcReport, "name": "ISM Svc Prices", "unit": "index", "transform": None,  "good_direction": "down", "group": "Inflation",  "daily": False, "decimals": 1},
     # ── Employment ───────────────────────────────────────────────────────────
     "US_UNRATE":   {"fred_code": "UNRATE",   "name": "Unemployment Rate", "unit": "%",     "transform": None,       "good_direction": "down", "group": "Employment", "daily": False},
-    "US_NFP":      {"fred_code": "PAYEMS",   "name": "Non Farm Payrolls", "unit": "K",     "transform": "mom_diff", "good_direction": "up",   "group": "Employment", "daily": False},
-    "US_JOBLESS":  {"fred_code": "ICSA",     "name": "Jobless Claims",    "unit": "K",     "transform": None,       "good_direction": "down", "group": "Employment", "daily": False},
+    "US_NFP":      {"fred_code": "PAYEMS",   "name": "Non Farm Payrolls", "unit": "K",     "transform": "mom_diff", "good_direction": "up",   "group": "Employment", "daily": False, "decimals": 0},
+    "US_JOBLESS":  {"fred_code": "ICSA",     "name": "Jobless Claims",    "unit": "K",     "transform": None,       "good_direction": "down", "group": "Employment", "daily": False, "decimals": 0, "scale": 0.001},
 }
+
+
+async def load_raw(db: Session, cfg: dict) -> dict:
+    """Full {dates, values} of a KPI's underlying series: FRED (cached) or our own ISM reports,
+    multiplied by cfg["scale"] where the source unit differs (ICSA is a count, shown in K)."""
+    if "ism_model" in cfg:
+        model = cfg["ism_model"]
+        rows = db.query(model.date, model.prices).filter(model.prices.isnot(None)).order_by(model.date).all()
+        raw = {"dates": [d.strftime("%Y-%m-%d") for d, _ in rows], "values": [float(v) for _, v in rows]}
+    else:
+        raw = await get_series(db, fred, cfg["fred_code"])
+    scale = cfg.get("scale")
+    if scale:
+        raw = {"dates": raw["dates"], "values": [None if v is None else v * scale for v in raw["values"]]}
+    return raw
 
 
 def filter_by_range(dates: list, values: list, range_value: str) -> tuple[list, list]:
@@ -90,7 +108,7 @@ async def macro_kpis(db: Session = Depends(get_db)):
     kpis = []
     for key, cfg in SERIES_MAP.items():
         try:
-            raw = await get_series(db, fred, cfg["fred_code"])
+            raw = await load_raw(db, cfg)
             value, change = compute_kpi(raw["dates"], raw["values"], cfg)
         except Exception:
             value, change = None, None
@@ -103,6 +121,7 @@ async def macro_kpis(db: Session = Depends(get_db)):
             "change":         change,
             "good_direction": cfg["good_direction"],
             "group":          cfg["group"],
+            "decimals":       cfg.get("decimals", 2),
         })
 
     return {"kpis": kpis}
@@ -114,7 +133,7 @@ async def macro_series(series_id: str, range: str = Query("MAX"), db: Session = 
         raise HTTPException(status_code=404, detail=f"Unknown series_id: {series_id}")
     try:
         cfg = SERIES_MAP[series_id]
-        raw = await get_series(db, fred, cfg["fred_code"])
+        raw = await load_raw(db, cfg)
         dates, values = filter_by_range(raw["dates"], raw["values"], range)
 
         if cfg["transform"] == "yoy":
