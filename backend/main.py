@@ -31,6 +31,7 @@ from app.routers.seasonality import router as seasonality_router
 from app.routers.stock_regime import router as stock_regime_router
 from app.routers.performance_rankings import router as performance_rankings_router
 from app.routers.ranking_tables import router as ranking_tables_router
+from app.routers.tickers import router as tickers_router
 from app.scheduler import create_scheduler, start_scheduler
 from app.services.auth import get_current_user, require_admin_for_writes
 
@@ -73,7 +74,7 @@ for r in [
     building_permits_router, nfib_router, market_router, cot_router, cpi_ppi_router,
     commodities_router, high_beta_momentum_router, gdp_router, debt_router,
     correlation_router, beta_router, volatility_router, seasonality_router, stock_regime_router,
-    performance_rankings_router,
+    performance_rankings_router, tickers_router,
 ]:
     app.include_router(r, dependencies=ADMIN_WRITES)
 

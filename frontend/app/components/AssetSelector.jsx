@@ -1,6 +1,8 @@
 "use client";
 
 import { useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { api } from "@/app/lib/api";
 import Button from "@/app/components/Button";
 
 // Shared across pages that need to pick any asset (stock/commodity/ETF ticker, or a
@@ -17,7 +19,10 @@ const SELECT_STYLE = {
 };
 
 // A typed ticker is applied on Enter or when the field loses focus, not on every keystroke
-// (so "N", "NB", "NBI" don't each trigger a load).
+// (so "N", "NB", "NBI" don't each trigger a load). Below the field it names what that ticker
+// actually loads (e.g. GOLD → "Gold.com, Inc." — a stock, not the metal).
+
+const KIND = { EQUITY: "Stock", ETF: "ETF", FUTURE: "Future", CRYPTOCURRENCY: "Crypto", INDEX: "Index", MUTUALFUND: "Fund", CURRENCY: "FX" };
 export default function AssetSelector({ label, baskets, selection, onChange }) {
   const [mode, setMode] = useState(selection.type === "stock" ? "ticker" : "basket");
   const [tickerText, setTickerText] = useState(selection.type === "stock" ? selection.id : "");
@@ -57,6 +62,15 @@ export default function AssetSelector({ label, baskets, selection, onChange }) {
 
   const basketValue = selection.type !== "stock" ? `${selection.type}:${selection.id}` : "";
 
+  const ticker = selection.type === "stock" ? selection.id : null;
+  const { data: info, isFetching } = useQuery({
+    queryKey: ["ticker-describe", ticker],
+    queryFn: () => api.get(`/api/tickers/describe?t=${encodeURIComponent(ticker)}`),
+    enabled: Boolean(ticker) && mode === "ticker",
+    staleTime: Infinity,
+    retry: false,
+  });
+
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
       <label style={{ fontSize: 11, color: "var(--text-secondary)", textTransform: "uppercase", letterSpacing: "0.05em" }}>
@@ -84,6 +98,17 @@ export default function AssetSelector({ label, baskets, selection, onChange }) {
           ))}
         </select>
       )}
+      {mode === "ticker" && ticker && <TickerName info={info} loading={isFetching && !info} />}
     </div>
   );
+}
+
+function TickerName({ info, loading }) {
+  const style = { width: 220, fontSize: 11, lineHeight: "14px", minHeight: 14, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" };
+  if (loading) return <span style={{ ...style, color: "var(--text-disabled)" }}>Looking up…</span>;
+  if (!info) return <span style={style} />;
+  if (!info.name) return <span style={{ ...style, color: "var(--negative)" }}>Not found on Yahoo Finance</span>;
+  const kind = KIND[info.type] ?? info.type;
+  const text = [info.name, kind, info.symbol !== info.ticker ? info.symbol : null].filter(Boolean).join(" · ");
+  return <span title={text} style={{ ...style, color: "var(--text-secondary)" }}>{text}</span>;
 }
