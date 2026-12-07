@@ -122,11 +122,6 @@ def _trailing_streak(changes: list[float | None]) -> int:
     return count * sign
 
 
-def _align(dates: list[str], values: list[float | None], periods: int) -> tuple[list[str], list[float | None]]:
-    """Return dates and values trimmed to match pct_change output (drop first `periods` entries)."""
-    return dates[periods:], values[periods:]
-
-
 # ── Endpoints ─────────────────────────────────────────────────────────────────
 
 @router.get("/series")

@@ -145,24 +145,6 @@ def get_effective_constituents(db: Session, basket_id: int, as_of: date) -> list
     return [r for r in eligible if r.effective_date == latest]
 
 
-def last_two_navs_by_basket(db: Session, basket_ids: list[int]) -> dict[int, list[BasketNav]]:
-    """Latest two BasketNav rows per basket (most recent first) — the minimum needed for a day-over-day change."""
-    if not basket_ids:
-        return {}
-    rows = (
-        db.query(BasketNav)
-        .filter(BasketNav.basket_id.in_(basket_ids))
-        .order_by(BasketNav.basket_id, BasketNav.date.desc())
-        .all()
-    )
-    by_basket: dict[int, list[BasketNav]] = {}
-    for row in rows:
-        bucket = by_basket.setdefault(row.basket_id, [])
-        if len(bucket) < 2:
-            bucket.append(row)
-    return by_basket
-
-
 def upsert_basket_regime(db: Session, rows: list[dict]) -> None:
     """Bulk-upserts computed BasketRegime rows (one per basket per day) — mirrors
     market_regime.py's _upsert_regime pattern. Each dict must have basket_id, date, regime,

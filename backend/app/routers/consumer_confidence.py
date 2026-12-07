@@ -121,26 +121,6 @@ def import_series(payload: ImportPayload, db: Session = Depends(get_db)):
             "earliest": dates[0], "latest": dates[-1]}
 
 
-@router.post("/scrape")
-async def scrape_uom(db: Session = Depends(get_db)):
-    """
-    Fetch the latest ICS / ICC / ICE values from https://www.sca.isr.umich.edu
-    and upsert them into MacroCache (UMCSENT, UMICH_ICC, UMICH_ICE).
-    Returns a summary of what was updated.
-    """
-    try:
-        result = await scrape_and_upsert(db)
-    except Exception as exc:
-        raise HTTPException(status_code=502, detail=f"Scrape failed: {exc}")
-
-    updated = [
-        {"series_id": sid, "value": cur}
-        for sid, (cur, _) in result["values"].items()
-    ]
-    log.info("UoM scrape complete: %s", updated)
-    return {"scraped": updated, "period": result["period"], "prev_period": result["prev_period"]}
-
-
 @router.post("/refresh")
 async def refresh_all(db: Session = Depends(get_db)):
     """

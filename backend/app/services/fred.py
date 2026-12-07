@@ -47,17 +47,3 @@ class FredClient:
 
         self._cache[cache_key] = (now, payload)
         return payload
-
-
-def latest_value(values: list[float]) -> float | None:
-    return float(values[-1]) if values else None
-
-
-def latest_cpi_yoy(dates: list[str], values: list[float]) -> float | None:
-    if not dates or not values:
-        return None
-    s = pd.Series(values, index=pd.to_datetime(dates)).sort_index()
-    m = s.resample("ME").last()
-    yoy = (m / m.shift(12) - 1.0) * 100.0
-    yoy = yoy.dropna()
-    return float(yoy.iloc[-1]) if not yoy.empty else None

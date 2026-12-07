@@ -1,7 +1,7 @@
 // Descriptive statistics and normal-distribution helpers for the return histograms.
 
 /** Standard normal CDF (Abramowitz–Stegun 7.1.26 erf, |error| < 1.5e-7). */
-export function normCdf(z) {
+function normCdf(z) {
   const t = 1 / (1 + 0.3275911 * Math.abs(z) / Math.SQRT2);
   const erf = 1 - t * (0.254829592 + t * (-0.284496736 + t * (1.421413741 + t * (-1.453152027 + t * 1.061405429)))) * Math.exp(-(z * z) / 2);
   return z >= 0 ? (1 + erf) / 2 : (1 - erf) / 2;
@@ -13,7 +13,7 @@ export function normPdf(z) {
 }
 
 /** Inverse standard normal CDF (Acklam's rational approximation, relative error < 1.2e-9). */
-export function normInv(p) {
+function normInv(p) {
   const a = [-39.69683028665376, 220.9460984245205, -275.9285104469687, 138.357751867269, -30.66479806614716, 2.506628277459239];
   const b = [-54.47609879822406, 161.5858368580409, -155.6989798598866, 66.80131188771972, -13.28068155288572];
   const c = [-0.007784894002430293, -0.3223964580411365, -2.400758277161838, -2.549732539343734, 4.374664141464968, 2.938163982698783];
@@ -29,7 +29,7 @@ export function normInv(p) {
 }
 
 /** Quantile of sorted values (linear interpolation, like numpy's default). */
-export function quantile(sorted, p) {
+function quantile(sorted, p) {
   if (!sorted.length) return null;
   const pos = (sorted.length - 1) * p;
   const lo = Math.floor(pos), hi = Math.ceil(pos);

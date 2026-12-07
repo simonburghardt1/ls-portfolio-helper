@@ -42,7 +42,7 @@ export function latestLegend(entries, opts) {
  * coloured by its change vs. the prior month (green up, red down; the change in the tooltip).
  * `s` is { label, color, dates, values }; date: false leaves the month out.
  */
-export function latestItem(key, s, { dp = 1, unit = "", date = true } = {}) {
+function latestItem(key, s, { dp = 1, unit = "", date = true } = {}) {
   const n = s.values.length;
   const latest = s.values[n - 1];
   const prev = s.values[n - 2];

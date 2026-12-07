@@ -1,7 +1,7 @@
 // How the Basket list splits up. The ISM proxies (basket_group set) are system Baskets too,
 // but get their own groups so they don't crowd the others out.
 
-export const PROXY_GROUPS = [
+const PROXY_GROUPS = [
   { key: "ism_mfg", label: "ISM Manufacturing" },
   { key: "ism_svc", label: "ISM Services" },
 ];

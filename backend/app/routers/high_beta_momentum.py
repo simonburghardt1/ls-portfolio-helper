@@ -19,7 +19,6 @@ from app.services.high_beta_momentum import (
     _build_state,
     get_build_status,
     get_holdings,
-    get_index_series,
     get_rebalance_dates,
     seed_high_beta_momentum,
     update_high_beta_momentum,
@@ -40,11 +39,6 @@ def build(background_tasks: BackgroundTasks):
 @router.get("/status")
 def status(db: Session = Depends(get_db)):
     return get_build_status(db)
-
-
-@router.get("/index-series")
-def index_series(db: Session = Depends(get_db)):
-    return get_index_series(db)
 
 
 @router.get("/rebalance-dates")

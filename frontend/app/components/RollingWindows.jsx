@@ -8,7 +8,7 @@ import SeriesCards, { toggleKeepOne } from "@/app/components/SeriesCards";
 // Shared by Correlation and Beta: one card per rolling window that doubles as the
 // legend/toggle for that window's line in the chart below.
 
-export const ROLLING_WINDOWS = [
+const ROLLING_WINDOWS = [
   { key: "1m", label: "1M" },
   { key: "3m", label: "3M" },
   { key: "6m", label: "6M" },

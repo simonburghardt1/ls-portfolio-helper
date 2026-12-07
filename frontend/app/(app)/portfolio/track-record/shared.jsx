@@ -62,7 +62,7 @@ export function tradingDays(start, end) {
 
 export const MONO = { fontFamily: "var(--font-family-mono)" };
 
-export function IconButton({ children, onClick, title, tone = "default" }) {
+function IconButton({ children, onClick, title, tone = "default" }) {
   const color = tone === "danger" ? "var(--negative)" : tone === "ok" ? "var(--positive)" : "var(--text-secondary)";
   return (
     <button

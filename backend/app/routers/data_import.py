@@ -72,11 +72,6 @@ MONTH_ABBR = {
 
 # ── Endpoints ──────────────────────────────────────────────────────────────────
 
-@router.get("/series-list")
-def get_series_list():
-    return SERIES_REGISTRY
-
-
 class ImportPayload(BaseModel):
     series_id: str
     csv_text:  str
