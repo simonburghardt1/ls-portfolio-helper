@@ -84,6 +84,14 @@ _LIST_SENTENCE_RE = re.compile(
     r"(?:^|(?<=[.!?]\s))([^.:]{0,300}?\bindustr[^.:]{0,300}?):\s*([^.]{3,})\.", re.IGNORECASE
 )
 
+# A one-industry "list" has no colon: "The only industry reporting contraction in May is Wood
+# Products." / "One industry, Furniture & Related Products, reported contraction in September".
+# Such sentences are matched whole; the industry is found by name and the rest of the sentence
+# is classified like a lead-in.
+_SINGLE_SENTENCE_RE = re.compile(
+    r"(?:^|(?<=[.!?]\s))([^.:]*\b(?:only|one|single|sole)\s+(?:\w+\s+){0,2}?industry\b[^.:]*)\.", re.IGNORECASE
+)
+
 # Lists that name industries but aren't rankings: NAICS panel composition, BEA/GDP size
 # ordering, "all of the six biggest industries expanded", and no-change lists.
 _NOT_A_RANKING_RE = re.compile(r"naics|\bbea\b|\bgdp\b|biggest|largest|composition|no change|unchanged|the same", re.I)
@@ -179,6 +187,7 @@ class IsmReportParser:
         """
         rankings: dict[str, list[dict]] = {}
         seen_lists: set[tuple[str, int]] = set()
+        singles: list[tuple[tuple[str, int], str]] = []  # one-industry sentences, added after all lists
         section = "pmi"
         carry = ""
 
@@ -215,7 +224,51 @@ class IsmReportParser:
                     if ind not in already:  # (date, component, industry) is unique in the DB
                         entries.append({"industry": ind, "score": (n - i) * direction})
 
+            for match in _SINGLE_SENTENCE_RE.finditer(text):
+                single = self.single_industry_ranking(match.group(1), section)
+                if single is not None:
+                    singles.append(single)
+
+        # One-industry sentences only fill a list no real list has filled. A few releases contradict
+        # themselves ("the only industry reporting a decline in new orders is X" next to "the four
+        # industries reporting a decrease are: …"); the full list wins there, as it always has.
+        for classified, ind in singles:
+            if classified in seen_lists:
+                continue
+            seen_lists.add(classified)
+            comp, direction = classified
+            entries = rankings.setdefault(comp, [])
+            if ind not in {e["industry"] for e in entries}:
+                entries.append({"industry": ind, "score": direction})
+
         return rankings
+
+    def single_industry_ranking(self, sentence: str, section_component: str) -> Optional[tuple[tuple[str, int], str]]:
+        """((component_col, direction), industry) for a one-industry sentence; None unless it
+        names exactly one known industry and reads as a ranking."""
+        names = self.industries_named_in(sentence)
+        if len(names) != 1:
+            return None
+        name, span = names[0]
+        lead_in = sentence[:span[0]] + sentence[span[1]:]
+        classified = self.classify_list_lead_in(lead_in, section_component)
+        return (classified, name) if classified else None
+
+    def industries_named_in(self, text: str) -> list[tuple[str, tuple[int, int]]]:
+        """Known industries spelled out in free text, with their position. Longest names first,
+        so "Food, Beverage & Tobacco Products" isn't also read as a shorter name inside it."""
+        norm = text.replace("\xa0", " ")
+        found, taken = [], []
+        for canonical in sorted(self.canonical_industries, key=len, reverse=True):
+            words = [re.escape(w) for w in canonical.replace(",", " ,").split()]
+            pattern = r"\s*".join(
+                r"(?:&|and)" if w == r"\&" else w for w in words
+            )
+            for m in re.finditer(rf"\b{pattern}\b", norm, re.IGNORECASE):
+                if not any(m.start() < e and s < m.end() for s, e in taken):
+                    taken.append((m.start(), m.end()))
+                    found.append((canonical, (m.start(), m.end())))
+        return found
 
     # ── Respondent comments ───────────────────────────────────────────────────
 
