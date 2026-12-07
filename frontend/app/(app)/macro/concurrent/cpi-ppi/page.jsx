@@ -17,11 +17,10 @@ import SeriesCards from "@/app/components/SeriesCards";
 import InfoTip from "@/app/components/InfoTip";
 import DistributionHistogram from "@/app/components/DistributionHistogram";
 import DistributionStats from "@/app/components/DistributionStats";
-import { authFetch } from "@/app/lib/api";
+import { API, authFetch } from "@/app/lib/api";
 import { heatColor } from "@/app/lib/heat";
 import { fmtMonth, fmtPctPoints } from "@/app/lib/format";
 
-const API = "http://localhost:8000";
 
 const RANGES = [
   { label: "5Y",  months: 60 },

@@ -10,11 +10,10 @@ import Select from "@/app/components/Select";
 import StateMessage from "@/app/components/StateMessage";
 import DistributionHistogram from "@/app/components/DistributionHistogram";
 import DistributionStats from "@/app/components/DistributionStats";
-import { authFetch } from "@/app/lib/api";
+import { API, authFetch } from "@/app/lib/api";
 import { rangeFrom } from "@/app/lib/macro";
 import { fmtPctPoints } from "@/app/lib/format";
 
-const API = "http://localhost:8000";
 
 const RANGES = [
   { label: "2Y",  years: 2 },

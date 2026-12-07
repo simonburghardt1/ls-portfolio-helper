@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { api } from "@/app/lib/api";
+import { API, api } from "@/app/lib/api";
 import { useAuthStore } from "@/app/store/authStore";
 
 export default function LoginPage() {
@@ -36,7 +36,7 @@ export default function LoginPage() {
     setLoading(true);
     try {
       const { access_token } = await api.post("/api/auth/login", form);
-      const me = await fetch("http://localhost:8000/api/auth/me", {
+      const me = await fetch(`${API}/api/auth/me`, {
         headers: { Authorization: `Bearer ${access_token}` },
       }).then((r) => r.json());
       setAuth(access_token, me);

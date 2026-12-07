@@ -3,9 +3,8 @@
 import { useEffect, useRef, useState } from "react";
 import PageHeader from "@/app/components/PageHeader";
 import Page from "@/app/components/Page";
-import { authFetch } from "@/app/lib/api";
+import { API, authFetch } from "@/app/lib/api";
 
-const API = "http://localhost:8000";
 
 export default function HighBetaMomentumAdminPage() {
   const [status, setStatus]   = useState(null);

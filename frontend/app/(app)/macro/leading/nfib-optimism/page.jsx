@@ -12,11 +12,10 @@ import Page from "@/app/components/Page";
 import StateMessage from "@/app/components/StateMessage";
 import SeriesLegend from "@/app/components/SeriesLegend";
 import { toggleKeepOne } from "@/app/components/SeriesCards";
-import { authFetch } from "@/app/lib/api";
+import { API, authFetch } from "@/app/lib/api";
 import { MACRO_RANGES, rangeFrom, latestLegend } from "@/app/lib/macro";
 import { useAuthStore } from "@/app/store/authStore";
 
-const API = "http://localhost:8000";
 
 const TABS = ["Components", "Industries", "Regions"];
 

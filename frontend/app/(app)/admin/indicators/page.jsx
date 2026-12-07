@@ -3,10 +3,9 @@
 import { useState, useEffect } from "react";
 import PageHeader from "@/app/components/PageHeader";
 import Page from "@/app/components/Page";
-import { authFetch } from "@/app/lib/api";
+import { API, authFetch } from "@/app/lib/api";
 import { fmtDate } from "@/app/lib/format";
 
-const API = "http://localhost:8000";
 
 // Consumer Confidence shows all 3 sub-series in the status strip
 const INDICATORS = [

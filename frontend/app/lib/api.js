@@ -1,4 +1,6 @@
-const BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8000";
+/** Backend base address. Set NEXT_PUBLIC_API_BASE_URL for any deployment; localhost is the dev default. */
+export const API = process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8000";
+const BASE_URL = API;
 
 function getToken() {
   if (typeof window === "undefined") return null;

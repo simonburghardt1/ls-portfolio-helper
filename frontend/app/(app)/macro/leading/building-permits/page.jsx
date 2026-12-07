@@ -9,10 +9,9 @@ import Button from "@/app/components/Button";
 import StateMessage from "@/app/components/StateMessage";
 import SeriesLegend from "@/app/components/SeriesLegend";
 import { toggleKeepOne } from "@/app/components/SeriesCards";
-import { authFetch } from "@/app/lib/api";
+import { API, authFetch } from "@/app/lib/api";
 import { MACRO_RANGES, rangeFrom, latestLegend } from "@/app/lib/macro";
 
-const API = "http://localhost:8000";
 
 export default function BuildingPermitsPage() {
   const [series, setSeries]   = useState({});

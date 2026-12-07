@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { authFetch, api } from "@/app/lib/api";
+import { API, authFetch, api } from "@/app/lib/api";
 import { fmtDate, fmtPct, signColor } from "@/app/lib/format";
 import { usePortfolioSelectionStore } from "@/app/store/portfolioSelectionStore";
 import Page from "@/app/components/Page";
@@ -19,7 +19,6 @@ import PortfolioPicker from "@/app/components/PortfolioPicker";
 import CellInput from "@/app/components/CellInput";
 import SideTag from "@/app/components/SideTag";
 
-const API = process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8000";
 
 const DEFAULT_POSITIONS = [
   { ticker: "MSTR", weight: 0.10, side: "short" },

@@ -7,9 +7,10 @@ import CellInput from "@/app/components/CellInput";
 
 // Re-exported so the tab components keep importing them from "./shared"
 export { SideTag, CellInput };
+import { API } from "@/app/lib/api";
+export { API };
 export { fmtUsd, fmtEur, fmtCompact, fmtPctPoints, fmtDate } from "@/app/lib/format";
 
-export const API = process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8000";
 
 // ── Formatting ─────────────────────────────────────────────────────────────────
 

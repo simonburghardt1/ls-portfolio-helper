@@ -4,9 +4,8 @@ import { useState } from "react";
 import PageHeader from "@/app/components/PageHeader";
 import Button from "@/app/components/Button";
 import Page from "@/app/components/Page";
-import { authFetch } from "@/app/lib/api";
+import { API, authFetch } from "@/app/lib/api";
 
-const API = "http://localhost:8000";
 
 const SERIES_OPTIONS = [
   { id: "UMICH_ICC", label: "Current Conditions (ICC)" },

@@ -14,7 +14,7 @@ import DataTable from "@/app/components/DataTable";
 import StateMessage from "@/app/components/StateMessage";
 import SeriesLegend from "@/app/components/SeriesLegend";
 import { toggleKeepOne } from "@/app/components/SeriesCards";
-import { authFetch } from "@/app/lib/api";
+import { API, authFetch } from "@/app/lib/api";
 import { latestLegend } from "@/app/lib/macro";
 import IsmMarketView from "./IsmMarketView";
 import { MONTHS, fmtMonth } from "@/app/lib/format";
@@ -31,7 +31,6 @@ import { MONTHS, fmtMonth } from "@/app/lib/format";
  *   adminHref     admin import page
  */
 
-const API = "http://localhost:8000";
 
 const RANGES = [
   { label: "2Y",  years: 2 },

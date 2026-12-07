@@ -12,10 +12,9 @@ import InfoTip from "@/app/components/InfoTip";
 import StateMessage from "@/app/components/StateMessage";
 import SeriesLegend from "@/app/components/SeriesLegend";
 import { toggleKeepOne } from "@/app/components/SeriesCards";
-import { authFetch } from "@/app/lib/api";
+import { API, authFetch } from "@/app/lib/api";
 import { fmtPct, signColor } from "@/app/lib/format";
 
-const API = "http://localhost:8000";
 
 const REGIONS = [
   { value: "US", label: "United States" },
