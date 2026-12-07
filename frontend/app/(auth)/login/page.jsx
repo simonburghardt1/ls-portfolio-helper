@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import AuthCard from "@/app/components/AuthCard";
 import TextInput from "@/app/components/TextInput";
+import GoogleButton, { GOOGLE_SIGN_IN } from "@/app/components/GoogleButton";
 import { API, api } from "@/app/lib/api";
 import { useAuthStore } from "@/app/store/authStore";
 
@@ -31,12 +32,12 @@ export default function LoginPage() {
     if (n && n.startsWith("/") && !n.startsWith("//")) setNext(n);
   }, []);
 
-  async function handleSubmit(e) {
-    e.preventDefault();
+  // Both ways in (password, Google) end the same way: store the token and the user, go on.
+  async function signIn(getToken) {
     setError(null);
     setLoading(true);
     try {
-      const { access_token } = await api.post("/api/auth/login", form);
+      const { access_token } = await getToken();
       const me = await fetch(`${API}/api/auth/me`, {
         headers: { Authorization: `Bearer ${access_token}` },
       }).then((r) => r.json());
@@ -49,6 +50,14 @@ export default function LoginPage() {
     }
   }
 
+  function handleSubmit(e) {
+    e.preventDefault();
+    signIn(() => api.post("/api/auth/login", form));
+  }
+
+  const handleGoogle = (credential) =>
+    signIn(() => api.post("/api/auth/google", { credential, remember_me: form.remember_me }));
+
   return (
     <AuthCard
       title="Welcome back"
@@ -59,6 +68,7 @@ export default function LoginPage() {
       busy={loading}
       error={error}
       footer={{ text: "No account?", linkLabel: "Create one", href: "/register" }}
+      alternative={GOOGLE_SIGN_IN ? <GoogleButton text="signin_with" onCredential={handleGoogle} /> : null}
     >
       <TextInput
         label="Email" type="email" required autoComplete="email" width="100%" placeholder="you@example.com"

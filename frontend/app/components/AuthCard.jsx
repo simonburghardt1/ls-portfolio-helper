@@ -11,9 +11,11 @@ import Button from "./Button";
  *   submitLabel, busyLabel, busy: the submit button and its in-progress text
  *   error:       message shown above the button, or null
  *   footer:      { text, linkLabel, href } — e.g. "No account?" → Create one
+ *   alternative: optional node under the submit button, after an "or" divider
+ *                (the Google button)
  *   children:    the fields
  */
-export default function AuthCard({ title, subtitle, onSubmit, submitLabel, busyLabel, busy, error, footer, children }) {
+export default function AuthCard({ title, subtitle, onSubmit, submitLabel, busyLabel, busy, error, footer, alternative, children }) {
   return (
     <main style={{ minHeight: "100vh", background: "var(--bg-base)", display: "flex", alignItems: "center", justifyContent: "center", padding: "0 var(--space-4)" }}>
       <div style={{ width: "100%", maxWidth: 380 }}>
@@ -36,6 +38,7 @@ export default function AuthCard({ title, subtitle, onSubmit, submitLabel, busyL
           <Button type="submit" variant="primary" disabled={busy} style={{ width: "100%" }}>
             {busy ? busyLabel : submitLabel}
           </Button>
+          {alternative && <Alternative>{alternative}</Alternative>}
         </form>
 
         <p style={{ fontSize: 13, color: "var(--text-secondary)", marginTop: "var(--space-4)" }}>
@@ -44,5 +47,19 @@ export default function AuthCard({ title, subtitle, onSubmit, submitLabel, busyL
         </p>
       </div>
     </main>
+  );
+}
+
+/** "or" divider above another way to sign in. */
+function Alternative({ children }) {
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: "var(--space-4)" }}>
+      <div style={{ display: "flex", alignItems: "center", gap: "var(--space-3)", fontSize: 12, color: "var(--text-secondary)" }}>
+        <span style={{ flex: 1, height: 1, background: "var(--border)" }} />
+        or
+        <span style={{ flex: 1, height: 1, background: "var(--border)" }} />
+      </div>
+      {children}
+    </div>
   );
 }

@@ -13,6 +13,8 @@ passlib==1.7.4
 bcrypt==4.0.1
 python-jose==3.5.0
 cryptography==46.0.5
+google-auth==2.63.3   # Sign in with Google: verifies Google's ID token
+requests==2.34.2      # used by google-auth to fetch Google's signing keys
 
 # Data
 httpx

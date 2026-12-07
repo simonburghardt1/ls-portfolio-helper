@@ -5,6 +5,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { ChevronDown, ChevronRight, LogOut } from "lucide-react";
 import { useState } from "react";
 import { useAuthStore } from "@/app/store/authStore";
+import GoogleConnect from "@/app/components/GoogleConnect";
 
 export const NAV = [
   {
@@ -253,6 +254,7 @@ export default function Sidebar() {
             <div style={{ fontSize: 13.5, color: "var(--text-primary)", fontWeight: 500, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
               {user.email}
             </div>
+            <GoogleConnect />
           </div>
         )}
         {token && <button
