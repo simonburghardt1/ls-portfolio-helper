@@ -17,6 +17,7 @@ vol ("Basket VIX") is still computed and returned — as a live, informational
 snapshot, not part of the composite, since it cannot be historically scored.
 """
 import logging
+import time
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone, timedelta
 
@@ -82,7 +83,22 @@ MAX_PLAUSIBLE_IV = 3.00  # or above 300% — either extreme is a stale/degenerat
                           # not a real reading (see module docstring / Dev Notes)
 
 
+# Options chains are fetched per holding on every regime request; the IV barely moves within
+# a few minutes, so each ticker's reading is reused for IV_CACHE_TTL_S (same as the price cache).
+IV_CACHE_TTL_S = 300
+_iv_cache: dict[str, tuple[float, float | None]] = {}
+
+
 def _fetch_atm_iv_30d(ticker: str) -> float | None:
+    hit = _iv_cache.get(ticker.upper())
+    if hit is not None and time.monotonic() - hit[0] < IV_CACHE_TTL_S:
+        return hit[1]
+    iv = _fetch_atm_iv_30d_live(ticker)
+    _iv_cache[ticker.upper()] = (time.monotonic(), iv)
+    return iv
+
+
+def _fetch_atm_iv_30d_live(ticker: str) -> float | None:
     """
     Nearest-to-30D-expiration ATM call implied volatility, or None if unavailable.
     yfinance's options endpoint is only reliably live during market hours; outside

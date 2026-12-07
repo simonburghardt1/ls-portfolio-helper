@@ -4,6 +4,7 @@ Delegates all persistence to app.repositories.basket (AD-1).
 """
 import logging
 import threading
+import time
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date, timezone, datetime, timedelta
 
@@ -246,22 +247,78 @@ def delete_basket(db: Session, basket_id: int, user_id: int, is_admin: bool = Fa
     return True
 
 
+# ── Daily price cache ─────────────────────────────────────────────────────────
+# Every daily price download (Close and High/Low/Close) goes through _price_frame: one
+# yfinance download per ticker holds the full daily history from the earliest start asked
+# for so far, and a request for a later start or an end date is a slice of it. Entries are
+# kept for PRICE_CACHE_TTL_S so live prices during the trading day stay current; a per-ticker
+# lock makes parallel requests for the same ticker (Baskets download in threads) wait for
+# one download instead of each starting their own.
+PRICE_CACHE_TTL_S = 300
+PRICE_CACHE_MAX = 600   # tickers kept; the oldest entry is dropped beyond that
+
+_OHLC = ["High", "Low", "Close"]
+_price_cache: dict[str, tuple[float, str, pd.DataFrame]] = {}   # ticker → (fetched at, from, frame)
+_price_locks: dict[str, threading.Lock] = {}
+_price_locks_guard = threading.Lock()
+
+
+def _yf_ohlc(ticker: str, start: str | None, end: str | None = None) -> pd.DataFrame:
+    """One yfinance daily download → High/Low/Close frame (empty frame if there's no data).
+    yfinance treats an explicit end=None differently from omitting the kwarg entirely —
+    passing None resolves to "now" internally and raises when start is in the future, instead
+    of the clean empty result omitting `end` gives. Only pass it through when it's real."""
+    kwargs = {"end": end} if end is not None else {}
+    raw = yf.download(ticker, start=start, interval="1d", auto_adjust=True, progress=False, **kwargs)
+    if raw.empty:
+        return pd.DataFrame(columns=_OHLC)
+    if isinstance(raw.columns, pd.MultiIndex):
+        cols = {}
+        for field in _OHLC:
+            for key in [(field, ticker), (ticker, field)]:
+                if key in raw.columns:
+                    cols[field] = raw[key]
+                    break
+        if "Close" not in cols:
+            return pd.DataFrame(columns=_OHLC)
+        return pd.DataFrame(cols).reindex(columns=_OHLC)
+    return raw.reindex(columns=_OHLC)
+
+
+def _price_frame(ticker: str, start: str | None, end: str | None = None) -> pd.DataFrame:
+    """Daily High/Low/Close for [start, end) from the cache, downloading only when needed."""
+    if start is None:
+        return _yf_ohlc(ticker, None, end)
+    start = pd.Timestamp(start).strftime("%Y-%m-%d")
+    key = ticker.upper()
+    with _price_locks_guard:
+        lock = _price_locks.setdefault(key, threading.Lock())
+    with lock:
+        hit = _price_cache.get(key)
+        fresh = hit is not None and time.monotonic() - hit[0] < PRICE_CACHE_TTL_S
+        if fresh and start >= hit[1]:
+            frame = hit[2]
+        else:
+            # Keep the widest history seen so far, so a shorter window later is still a hit.
+            fetch_from = min(start, hit[1]) if hit is not None else start
+            frame = _yf_ohlc(ticker, fetch_from)
+            with _price_locks_guard:
+                _price_cache[key] = (time.monotonic(), fetch_from, frame)
+                if len(_price_cache) > PRICE_CACHE_MAX:
+                    oldest = min(_price_cache, key=lambda k: _price_cache[k][0])
+                    _price_cache.pop(oldest, None)
+    out = frame[frame.index >= pd.Timestamp(start)]
+    if end is not None:
+        out = out[out.index < pd.Timestamp(end)]
+    return out.copy()
+
+
 def _download_close_raw(ticker: str, start: str, end: str | None = None) -> pd.Series:
     try:
-        # yfinance treats an explicit end=None differently from omitting the kwarg entirely —
-        # passing None resolves to "now" internally and raises when start is in the future
-        # (e.g. a same-day re-run computing tomorrow as its next start), instead of the clean
-        # empty-DataFrame result omitting `end` gives. Only pass it through when it's real.
-        kwargs = {"end": end} if end is not None else {}
-        raw = yf.download(ticker, start=start, interval="1d", auto_adjust=True, progress=False, **kwargs)
-        if raw.empty:
+        frame = _price_frame(ticker, start, end)
+        if frame.empty:
             return pd.Series(dtype=float, name=ticker)
-        if isinstance(raw.columns, pd.MultiIndex):
-            for key in [("Close", ticker), (ticker, "Close")]:
-                if key in raw.columns:
-                    return raw[key].rename(ticker)
-            return pd.Series(dtype=float, name=ticker)
-        return raw["Close"].squeeze().rename(ticker)
+        return frame["Close"].rename(ticker)
     except Exception as e:
         log.warning("Basket price download failed for %s: %s", ticker, e)
         return pd.Series(dtype=float, name=ticker)
@@ -308,24 +365,13 @@ def _download_close(ticker: str, start: str, end: str | None = None) -> pd.Serie
 
 def _download_ohlc_raw(ticker: str, start: str, end: str | None = None) -> pd.DataFrame:
     try:
-        kwargs = {"end": end} if end is not None else {}
-        raw = yf.download(ticker, start=start, interval="1d", auto_adjust=True, progress=False, **kwargs)
-        if raw.empty:
-            return pd.DataFrame(columns=["High", "Low", "Close"])
-        if isinstance(raw.columns, pd.MultiIndex):
-            cols = {}
-            for field in ("High", "Low", "Close"):
-                for key in [(field, ticker), (ticker, field)]:
-                    if key in raw.columns:
-                        cols[field] = raw[key]
-                        break
-            if len(cols) < 3:
-                return pd.DataFrame(columns=["High", "Low", "Close"])
-            return pd.DataFrame(cols)
-        return raw[["High", "Low", "Close"]]
+        frame = _price_frame(ticker, start, end)
+        if frame.empty or frame[_OHLC].isna().all().any():
+            return pd.DataFrame(columns=_OHLC)
+        return frame
     except Exception as e:
         log.warning("Basket OHLC download failed for %s: %s", ticker, e)
-        return pd.DataFrame(columns=["High", "Low", "Close"])
+        return pd.DataFrame(columns=_OHLC)
 
 
 def _download_ohlc(ticker: str, start: str, end: str | None = None) -> pd.DataFrame:
