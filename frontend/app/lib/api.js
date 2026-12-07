@@ -31,15 +31,20 @@ async function request(path, options = {}) {
     // the backend still accepts it, so a stale token otherwise surfaces as a raw
     // "Invalid token" with no way forward. Clear it and send the user to sign in
     // again instead of leaving every page to handle this individually.
-    if (res.status === 401 && typeof window !== "undefined") {
+    // Not for /api/auth/ itself: there a 401 is a wrong email or password, which the
+    // sign-in form shows ("Invalid credentials"), not an expired session.
+    if (res.status === 401 && typeof window !== "undefined" && !path.startsWith("/api/auth/")) {
       try { localStorage.removeItem("auth"); } catch {}
       window.location.href = "/login?expired=1";
     }
 
     // Some endpoints (e.g. ticker disambiguation, 409) return a structured `detail` object
     // rather than a string — preserve it (and the status) so callers can branch on it
-    // instead of just showing `.message` as a plain error banner.
-    const message = typeof error.detail === "string" ? error.detail : "Request failed";
+    // instead of just showing `.message` as a plain error banner. FastAPI's validation
+    // errors (422) are a list; their first message is the readable one.
+    const message = typeof error.detail === "string" ? error.detail
+      : Array.isArray(error.detail) && error.detail[0]?.msg ? error.detail[0].msg
+      : "Request failed";
     const err = new Error(message);
     err.status = res.status;
     err.detail = error.detail;

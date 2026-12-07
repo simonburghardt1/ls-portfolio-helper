@@ -11,7 +11,8 @@ import Field from "./Field";
  *   width:     px or any CSS width (default 220)
  *   mono:      monospace font, e.g. for tickers and numbers
  *   uppercase: shows the text in capitals (the value itself is unchanged)
- *   type, placeholder, autoFocus, step, min, max, ariaLabel: passed to the <input>
+ *   type, placeholder, autoFocus, step, min, max, ariaLabel, required, minLength,
+ *   autoComplete: passed to the <input>
  *   style:     extra style for the input
  */
 const INPUT_STYLE = {
@@ -22,7 +23,7 @@ const INPUT_STYLE = {
 
 export default function TextInput({
   label, value, onChange, onEnter, onBlur, width = 220, mono = false, uppercase = false,
-  type = "text", placeholder, autoFocus, step, min, max, ariaLabel, style,
+  type = "text", placeholder, autoFocus, step, min, max, ariaLabel, required, minLength, autoComplete, style,
 }) {
   const input = (
     <input
@@ -34,6 +35,7 @@ export default function TextInput({
       placeholder={placeholder}
       autoFocus={autoFocus}
       step={step} min={min} max={max}
+      required={required} minLength={minLength} autoComplete={autoComplete}
       spellCheck={false}
       aria-label={label ? undefined : ariaLabel}
       style={{
