@@ -14,6 +14,7 @@ import DataTable from "@/app/components/DataTable";
 import LineChart from "@/app/components/LineChart";
 import RankingGrid, { PeriodHead } from "@/app/components/RankingGrid";
 import StateMessage from "@/app/components/StateMessage";
+import { useContextMenu } from "@/app/components/ContextMenu";
 
 // ── Constants ──────────────────────────────────────────────────────────────────
 
@@ -68,11 +69,12 @@ const MAP_INFO =
   "then contracting ones (#1 in that list is contracting the most). Market: the return of the industry's proxy Basket up to the end of the same month. The report for a month comes out early in the next one. " +
   "Gap = ISM rank minus market rank: positive means the market ranks the industry higher than the ISM does. It shows where the two disagree and is not a buy or sell signal. " +
   "Returns are equal-weighted and rebalanced monthly, so they differ from the Basket's own page (buy and hold). " +
-  "\"Partial\" and \"weak\" mark industries with few listed companies.";
+  "\"Partial\" and \"weak\" mark industries with few listed companies. Right-click an industry to open its proxy Basket.";
 
 const GRID_INFO =
   "Market: industries ranked by their proxy Basket's return. ISM: ranked by the report; industries in neither list are tied and shown alphabetically. " +
-  "Gap: orange means the market ranks the industry higher, blue means the ISM does. Click an industry to follow it and see its history.";
+  "Gap: orange means the market ranks the industry higher, blue means the ISM does. Click an industry to follow it and see its history. " +
+  "Right-click an industry to open its proxy Basket.";
 
 const HEADLINE_INFO =
   "The average 3-month return of all proxies at the end of a month, next to that month's PMI, which is published a few days later. " +
@@ -87,6 +89,7 @@ export default function IsmMarketView({ kind }) {
   const [horizon, setHorizon] = useState(3);
   const [month, setMonth] = useState(null);
   const [industry, setIndustry] = useState(null);
+  const { openMenu, menu } = useContextMenu();
 
   const { data, error } = useQuery({
     queryKey: ["ism-market", kind, component],
@@ -104,6 +107,18 @@ export default function IsmMarketView({ kind }) {
 
   const current = reported.find((m) => m.month === month) ?? reported.at(-1);
   const toggle = (key) => setIndustry((prev) => (prev === key ? null : key));
+
+  // Right-click on an industry anywhere on the tab: open its proxy Basket in a new tab
+  const basketOf = Object.fromEntries(data.industries.map((i) => [i.industry, i.basket_id]));
+  const onIndustryMenu = (name, event) => {
+    const id = basketOf[name];
+    openMenu(event, {
+      title: name,
+      items: [id != null
+        ? { label: "Open Basket ↗", href: `/portfolio/markets/baskets/${id}`, newTab: true }
+        : { label: "No proxy Basket", disabled: true }],
+    });
+  };
 
   return (
     <>
@@ -126,13 +141,14 @@ export default function IsmMarketView({ kind }) {
         }
       >
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(460px, 100%), 1fr))", gap: "var(--space-6)" }}>
-          <RankMap month={current} horizon={horizon} industry={industry} onSelect={toggle} />
-          <MonthTable month={current} horizon={horizon} industries={data.industries} industry={industry} onSelect={toggle} />
+          <RankMap month={current} horizon={horizon} industry={industry} onSelect={toggle} onMenu={onIndustryMenu} />
+          <MonthTable month={current} horizon={horizon} industries={data.industries} industry={industry} onSelect={toggle} onMenu={onIndustryMenu} />
         </div>
       </Panel>
 
-      <MonthlyRankings data={data} horizon={horizon} industry={industry} onSelect={toggle} />
+      <MonthlyRankings data={data} horizon={horizon} industry={industry} onSelect={toggle} onMenu={onIndustryMenu} />
       <Headline headline={data.headline} />
+      {menu}
     </>
   );
 }
@@ -160,7 +176,7 @@ const fmtGap = (v) => (v == null ? "—" : `${v > 0 ? "+" : ""}${fmtRank(v)}`);
 // ── One month: map and table ───────────────────────────────────────────────────
 
 /** ISM rank across, market rank up, best in the top right; the diagonal is agreement. */
-function RankMap({ month, horizon, industry, onSelect }) {
+function RankMap({ month, horizon, industry, onSelect, onMenu }) {
   const [wrapRef, width] = useElementWidth();
   const [hover, setHover] = useState(null);
   const H = 440, padL = 40, padR = 14, padT = 30, padB = 46;
@@ -223,6 +239,7 @@ function RankMap({ month, horizon, industry, onSelect }) {
                 aria-pressed={on}
                 aria-label={`${p.key}: ISM rank ${fmtRank(p.ism)}, market rank ${fmtRank(p.mkt)}`}
                 onClick={() => onSelect(p.key)}
+                onContextMenu={(e) => onMenu(p.key, e)}
                 onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onSelect(p.key); } }}
                 onMouseEnter={() => setHover(p.key)}
                 onMouseLeave={() => setHover(null)}
@@ -271,7 +288,7 @@ function TipRow({ label, value }) {
   );
 }
 
-function MonthTable({ month, horizon, industries, industry, onSelect }) {
+function MonthTable({ month, horizon, industries, industry, onSelect, onMenu }) {
   const rows = industries.map((i) => ({ ...i, ...month.rows[i.industry] }));
   const n = month[`n${horizon}`];
   return (
@@ -283,6 +300,7 @@ function MonthTable({ month, horizon, industries, industry, onSelect }) {
         defaultSort={{ key: `gap${horizon}`, dir: "desc" }}
         key={horizon}
         onRowClick={(r) => onSelect(r.industry)}
+        onRowContextMenu={(r, e) => onMenu(r.industry, e)}
         isRowSelected={(r) => r.industry === industry}
         columns={[
           {
@@ -310,7 +328,7 @@ function MonthTable({ month, horizon, industries, industry, onSelect }) {
 
 // ── Monthly rankings ───────────────────────────────────────────────────────────
 
-function MonthlyRankings({ data, horizon, industry, onSelect }) {
+function MonthlyRankings({ data, horizon, industry, onSelect, onMenu }) {
   const [view, setView] = useState("market");
   const [count, setCount] = useState(12);
   const ret = `ret${horizon}`, rank = `rank${horizon}`, gap = `gap${horizon}`;
@@ -350,6 +368,7 @@ function MonthlyRankings({ data, horizon, industry, onSelect }) {
           rowKey="name"
           rows={names.map((name) => ({ name }))}
           onRowClick={(r) => onSelect(r.name)}
+          onRowContextMenu={(r, e) => onMenu(r.name, e)}
           isRowSelected={(r) => r.name === industry}
           columns={[
             { key: "name", label: "Industry", render: (r) => <span title={r.name} style={{ whiteSpace: "nowrap" }}>{shortName(r.name)}</span> },
@@ -374,6 +393,7 @@ function MonthlyRankings({ data, horizon, industry, onSelect }) {
           colors={colors}
           selected={selected}
           onSelect={onSelect}
+          onCellContextMenu={onMenu}
           cellWidth={96}
           periods={months.map((m) => {
             const key = view === "market" ? rank : "ism_rank";

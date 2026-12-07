@@ -1,5 +1,7 @@
+"use client";
+
 /**
- * Page title row.
+ * Page title row. A plain-text title also becomes the browser tab title (lib/documentTitle).
  *
  * Props:
  *   title:    page title (the only required piece)
@@ -11,8 +13,10 @@
  *   style:    container style overrides
  */
 import Link from "next/link";
+import { usePageTitle } from "@/app/lib/documentTitle";
 
 export default function PageHeader({ title, badges, meta, actions, back, subtitle, style }) {
+  usePageTitle(title);
   return (
     <div style={{ marginBottom: "var(--space-6)", ...style }}>
       {back && (

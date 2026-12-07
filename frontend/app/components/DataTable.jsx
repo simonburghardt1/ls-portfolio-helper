@@ -28,6 +28,7 @@ import styles from "./DataTable.module.css";
  * footerRows:    rows rendered after the body in the footer style (totals, averages);
  *                set row.__strong = true for a bold total row
  * onRowClick:    (row) => void — makes rows clickable
+ * onRowContextMenu: (row, event) => void — right-click on a row (e.g. a useContextMenu menu)
  * isRowClickable: (row) => bool — limit which rows react to onRowClick (default all)
  * isRowSelected: (row) => bool — subtle highlight
  * dense:         compact matrix/heatmap density (no row borders)
@@ -42,7 +43,7 @@ import styles from "./DataTable.module.css";
  * groupHeader:   (key, rows) => node for a group's header row (default: the key)
  */
 export default function DataTable({
-  columns, rows, rowKey = "id", footerRows, onRowClick, isRowClickable, isRowSelected,
+  columns, rows, rowKey = "id", footerRows, onRowClick, onRowContextMenu, isRowClickable, isRowSelected,
   inset = false, dense = false, stickyHeader = false, stickyFirstColumn = false, maxHeight, autoWidth = false,
   empty = "No rows.", defaultSort = null, groupBy, groupHeader,
 }) {
@@ -91,6 +92,7 @@ export default function DataTable({
       <tr
         key={keyOf(row, i)}
         onClick={clickable ? () => onRowClick(row) : undefined}
+        onContextMenu={onRowContextMenu ? (e) => onRowContextMenu(row, e) : undefined}
         className={[styles.row, clickable ? styles.clickable : "", isRowSelected?.(row) ? styles.selected : ""].join(" ")}
       >
         {columns.map((col) => cell(col, row, i))}

@@ -6,7 +6,7 @@ import { ChevronDown, ChevronRight, LogOut } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useAuthStore } from "@/app/store/authStore";
 
-const NAV = [
+export const NAV = [
   {
     section: "Macro Economics",
     groups: [

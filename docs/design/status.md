@@ -35,6 +35,8 @@ Plan: kit first → one template per page type → roll out in batches by type, 
 
 **DataTable (2026-11-16):** shared table component; Seasonality heatmap, portfolio correlation/covariance/Sharpe, Volatility statistics, Portfolio Beta and Basket holdings migrated. Still hand-rolled: admin indicators. COT now on DataTable. CPI components and ISM industry comments now on DataTable.
 
+**Tab titles and right-click menu (2026-12-07):** the browser tab shows `<page> · PM Workbench`; `PageHeader` provides the page title, the Sidebar label stands in while a page loads (`lib/documentTitle.jsx`, rendered as a React `<title>`; the root layout sets no metadata title). `useContextMenu` (`components/ContextMenu.jsx`) is a right-click menu in the Popover style; on the ISM vs Market tab every industry (map, month table, monthly grid, gap table) offers "Open Basket" in a new tab. `DataTable` has `onRowContextMenu`, `RankingGrid` `onCellContextMenu`.
+
 **Page frame (2026-11-16):** every page now renders inside the shared `Page` component (full width, `--page-margin` side padding); no page has its own outer wrapper or `maxWidth` column any more, admin forms included.
 
 ## Component adoption, by page (v1)

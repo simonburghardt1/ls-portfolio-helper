@@ -247,7 +247,7 @@ export default function BasketDetailPage() {
   const isHbm = id === HBM_API_ID;
   const router = useRouter();
   const queryClient = useQueryClient();
-  const [range, setRange] = useState("3M");
+  const [range, setRange] = useState("1Y");
   const [selectedCompares, setSelectedCompares] = useState([]);
   const [regimePeriod, setRegimePeriod] = useState("1Y");
 

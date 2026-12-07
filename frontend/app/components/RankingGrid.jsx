@@ -14,9 +14,10 @@ import DataTable from "@/app/components/DataTable";
  *   colors:   { entry key → outline colour }
  *   selected: Set of selected entry keys
  *   onSelect: optional (entry key) => void — makes the cells clickable
+ *   onCellContextMenu: optional (entry key, event) => void — right-click on a cell
  *   cellWidth: max width of a cell's label in px (default 130)
  */
-export default function RankingGrid({ periods, labelOf, titleOf = labelOf, colors, selected, onSelect, cellWidth = 130 }) {
+export default function RankingGrid({ periods, labelOf, titleOf = labelOf, colors, selected, onSelect, onCellContextMenu, cellWidth = 130 }) {
   const ranks = Math.max(0, ...periods.map((p) => p.cells.length));
   const rows = Array.from({ length: ranks }, (_, r) => ({
     rank: r + 1,
@@ -36,6 +37,7 @@ export default function RankingGrid({ periods, labelOf, titleOf = labelOf, color
           title={titleOf[row[p.key]?.key]}
           on={selected.has(row[p.key]?.key)}
           onSelect={onSelect}
+          onContextMenu={onCellContextMenu}
           width={cellWidth}
         />
       ),
@@ -65,12 +67,13 @@ export function PeriodHead({ title, subtitle, live }) {
   );
 }
 
-function RankCell({ cell, label, title, on, onSelect, width }) {
+function RankCell({ cell, label, title, on, onSelect, onContextMenu, width }) {
   if (!cell) return null;
   const Tag = onSelect ? "button" : "span";
   return (
     <Tag
       title={title}
+      onContextMenu={onContextMenu ? (e) => onContextMenu(cell.key, e) : undefined}
       {...(onSelect ? { type: "button", onClick: () => onSelect(cell.key), "aria-pressed": on } : {})}
       style={{
         display: "inline-flex", flexDirection: "column", alignItems: "center", gap: 1, maxWidth: width,

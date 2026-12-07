@@ -2,6 +2,7 @@
 
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useState } from "react";
+import { DocumentTitle } from "@/app/lib/documentTitle";
 
 export default function Providers({ children }) {
   const [queryClient] = useState(() => new QueryClient({
@@ -15,6 +16,7 @@ export default function Providers({ children }) {
 
   return (
     <QueryClientProvider client={queryClient}>
+      <DocumentTitle />
       {children}
     </QueryClientProvider>
   );
