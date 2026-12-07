@@ -5,6 +5,8 @@ import { useQuery } from "@tanstack/react-query";
 import { api } from "@/app/lib/api";
 import { BasketOptions, splitBaskets } from "@/app/lib/baskets";
 import Button from "@/app/components/Button";
+import Field from "./Field";
+import TextInput from "./TextInput";
 
 // Shared across pages that need to pick any asset (stock/commodity/ETF ticker, or a
 // Basket — real ones plus the synthetic HBM entry from services.basket.list_baskets).
@@ -75,24 +77,19 @@ export default function AssetSelector({ label, baskets, selection, onChange }) {
   });
 
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-      <label style={{ fontSize: 11, color: "var(--text-secondary)", textTransform: "uppercase", letterSpacing: "0.05em" }}>
-        {label}
-      </label>
+    <Field as="div" label={label}>
       <div style={{ display: "flex", gap: 4 }}>
         <Button variant="range-toggle" active={mode === "ticker"} onClick={() => handleModeChange("ticker")}>Ticker</Button>
         <Button variant="range-toggle" active={mode === "basket"} onClick={() => handleModeChange("basket")}>Basket</Button>
       </div>
       {mode === "ticker" ? (
-        <input
-          type="text"
+        <TextInput
           value={tickerText}
-          onChange={(e) => setTickerText(e.target.value)}
+          onChange={setTickerText}
           onBlur={commitTicker}
-          onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); commitTicker(); } }}
-          spellCheck={false}
+          onEnter={commitTicker}
           placeholder="e.g. AAPL"
-          style={{ ...SELECT_STYLE, cursor: "text" }}
+          ariaLabel={`${label} ticker`}
         />
       ) : (
         <select value={basketValue} onChange={handleBasketChange} style={SELECT_STYLE}>
@@ -100,7 +97,7 @@ export default function AssetSelector({ label, baskets, selection, onChange }) {
         </select>
       )}
       {mode === "ticker" && ticker && <TickerName info={info} loading={isFetching && !info} />}
-    </div>
+    </Field>
   );
 }
 

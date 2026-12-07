@@ -17,6 +17,7 @@ import InfoTip from "@/app/components/InfoTip";
 import SeriesLegend from "@/app/components/SeriesLegend";
 import RankingGrid from "@/app/components/RankingGrid";
 import StateMessage from "@/app/components/StateMessage";
+import TextInput from "@/app/components/TextInput";
 
 const TABS = [
   { key: "cross_asset", label: "Cross-Asset" },
@@ -273,21 +274,8 @@ function TableEditor({ initial, onCancel, onSaved }) {
       }
     >
       <div style={{ display: "flex", gap: "var(--space-6)", alignItems: "flex-end", flexWrap: "wrap", marginBottom: "var(--space-4)" }}>
-        <label style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-          <span style={labelStyle}>Name</span>
-          <input value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Watchlist" style={inputStyle} />
-        </label>
-        <label style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-          <span style={labelStyle}>Add ticker</span>
-          <input
-            value={ticker}
-            onChange={(e) => setTicker(e.target.value)}
-            onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); addTicker(); } }}
-            placeholder="NBIS ↵"
-            spellCheck={false}
-            style={{ ...inputStyle, width: 180, textTransform: "uppercase", fontFamily: "var(--font-family-mono)" }}
-          />
-        </label>
+        <TextInput label="Name" value={name} onChange={setName} placeholder="e.g. Watchlist" />
+        <TextInput label="Add ticker" value={ticker} onChange={setTicker} onEnter={addTicker} placeholder="NBIS ↵" width={180} mono uppercase />
         <Select label="Add Basket" value="" onChange={addBasket} width={220}>
           <option value="" disabled>Choose a Basket</option>
           <BasketOptions baskets={baskets} valueOf={(b) => String(b.id)} />
@@ -305,8 +293,3 @@ function TableEditor({ initial, onCancel, onSaved }) {
 }
 
 const linkStyle = { background: "none", border: "none", padding: 0, cursor: "pointer", fontSize: 12, color: "var(--text-secondary)" };
-const labelStyle = { fontSize: 11, color: "var(--text-secondary)", textTransform: "uppercase", letterSpacing: "0.05em" };
-const inputStyle = {
-  background: "var(--bg-surface)", border: "1px solid var(--border)", borderRadius: "var(--radius-none)",
-  color: "var(--text-primary)", fontSize: 13, padding: "6px 10px", width: 220,
-};

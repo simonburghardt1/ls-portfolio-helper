@@ -14,6 +14,7 @@ import InfoTip from "@/app/components/InfoTip";
 import DataTable from "@/app/components/DataTable";
 import StateMessage from "@/app/components/StateMessage";
 import RegimeChart, { REGIME_CONFIG } from "@/app/components/RegimeChart";
+import TextInput from "@/app/components/TextInput";
 
 // Same scale and thresholds as the Basket regime (score01 0–100; components ~[-1, 1])
 const THRESHOLDS = { up: 60, down: 40 };
@@ -115,21 +116,8 @@ export default function StockRegimePage() {
         )}
         actions={
           <form onSubmit={submit} style={{ display: "flex", alignItems: "flex-end", gap: "var(--space-2)" }}>
-            <label style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-              <span style={{ fontSize: 11, color: "var(--text-secondary)", textTransform: "uppercase", letterSpacing: "0.05em" }}>Ticker</span>
-              <input
-                value={input}
-                onChange={(e) => setInput(e.target.value)}
-                placeholder="e.g. AAPL"
-                spellCheck={false}
-                style={{
-                  background: "var(--bg-surface)", border: "1px solid var(--border)", borderRadius: "var(--radius-none)",
-                  color: "var(--text-primary)", fontFamily: "var(--font-family-mono)", fontSize: 13,
-                  padding: "6px 10px", width: 140, textTransform: "uppercase",
-                }}
-              />
-            </label>
-            <Button type="submit" variant="secondary">Load</Button>
+            <TextInput label="Ticker" value={input} onChange={setInput} placeholder="e.g. AAPL" width={140} mono uppercase />
+            <Button type="submit" variant="secondary" size="sm">Load</Button>
           </form>
         }
       />

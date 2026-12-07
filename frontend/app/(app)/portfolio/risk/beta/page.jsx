@@ -14,6 +14,7 @@ import StateMessage from "@/app/components/StateMessage";
 import DataTable from "@/app/components/DataTable";
 import { usePortfolioSelectionStore } from "@/app/store/portfolioSelectionStore";
 import { fmtNum, fmtPct } from "@/app/lib/format";
+import TextInput from "@/app/components/TextInput";
 
 const fmtWeight = (v) => fmtPct(v, 1, { sign: false });
 
@@ -263,13 +264,7 @@ export default function PortfolioBetaPage() {
                   onSubmit={async (e) => { e.preventDefault(); if (await saveAsNew()) close(); }}
                   style={{ display: "flex", flexDirection: "column", gap: "var(--space-2)" }}
                 >
-                  <input
-                    autoFocus
-                    value={saveName}
-                    onChange={(e) => setSaveName(e.target.value)}
-                    placeholder="Portfolio name"
-                    style={{ ...INPUT_STYLE, width: "100%", textAlign: "left", fontWeight: 400, padding: "6px 8px" }}
-                  />
+                  <TextInput autoFocus value={saveName} onChange={setSaveName} placeholder="Portfolio name" width="100%" ariaLabel="Portfolio name" />
                   {saveError && <span style={{ fontSize: 12, color: "var(--negative)" }}>{saveError}</span>}
                   <Button variant="primary" type="submit" disabled={!saveName.trim() || saving}>{saving ? "Saving…" : "Save"}</Button>
                 </form>

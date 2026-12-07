@@ -11,6 +11,7 @@ import DataTable from "@/app/components/DataTable";
 import CellInput from "@/app/components/CellInput";
 import SideTag from "@/app/components/SideTag";
 import StateMessage from "@/app/components/StateMessage";
+import TextInput from "./TextInput";
 
 /**
  * Portfolio name + long/short positions form — the Portfolio counterpart of BasketForm, used by
@@ -83,12 +84,7 @@ export default function PortfolioForm({
 
       <div style={{ maxWidth: 760 }}>
         <Panel title="Name">
-          <input
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            placeholder="e.g. Long/Short Q1"
-            style={{ background: "var(--bg-base)", border: "1px solid var(--border)", padding: "8px 12px", fontSize: 14, color: "var(--text-primary)", outline: "none", width: "100%", maxWidth: 360 }}
-          />
+          <TextInput value={name} onChange={setName} placeholder="e.g. Long/Short Q1" width={360} ariaLabel="Portfolio name" />
         </Panel>
 
         <Panel

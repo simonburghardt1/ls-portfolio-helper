@@ -12,6 +12,7 @@ import RegimeChart, { REGIME_CONFIG, REGIME_COLORS } from "@/app/components/Regi
 import { scoreToRegime, lastNonNull, getCurrentRegimeInfo } from "@/app/lib/regime";
 import Page from "@/app/components/Page";
 import { api } from "@/app/lib/api";
+import TextInput from "@/app/components/TextInput";
 
 
 const DEFAULT_WEIGHTS = { bmsb: 0.30, breadth: 0.28, vix: 0.17, credit: 0.25 };
@@ -305,20 +306,13 @@ export default function MarketRegimePage() {
         <Panel title="Component weights" style={{ marginBottom: 8 }}>
           <div style={{ display: "flex", gap: 20, flexWrap: "wrap", marginBottom: 12 }}>
             {componentMeta(index).map(({ key, label, color }) => (
-              <div key={key} style={{ display: "flex", flexDirection: "column", gap: 5 }}>
-                <label style={{ fontSize: 12, color: "var(--text-secondary)", display: "flex", alignItems: "center", gap: 6 }}>
-                  <span style={{ width: 10, height: 2, background: color }} />{label}
-                </label>
-                <input
-                  type="number"
-                  step="0.01"
-                  min="0"
-                  max="1"
-                  value={pendingWeights[key]}
-                  onChange={(e) => setPendingWeights((prev) => ({ ...prev, [key]: parseFloat(e.target.value) || 0 }))}
-                  style={{ width: 72, padding: "4px 8px", background: "var(--bg-base)", border: "1px solid var(--border)", color: "var(--text-primary)", fontFamily: "var(--font-family-mono)", fontSize: 13 }}
-                />
-              </div>
+              <TextInput
+                key={key}
+                label={<span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}><span style={{ width: 10, height: 2, background: color }} />{label}</span>}
+                type="number" step="0.01" min="0" max="1" width={88} mono
+                value={pendingWeights[key]}
+                onChange={(v) => setPendingWeights((prev) => ({ ...prev, [key]: parseFloat(v) || 0 }))}
+              />
             ))}
           </div>
           {Math.abs(pendingSum - 1) > 0.001 && (

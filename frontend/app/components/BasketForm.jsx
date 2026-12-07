@@ -5,6 +5,8 @@ import Link from "next/link";
 import PageHeader from "@/app/components/PageHeader";
 import Button from "@/app/components/Button";
 import Page from "@/app/components/Page";
+import { FIELD_LABEL_STYLE } from "./Field";
+import TextInput from "./TextInput";
 
 const MIN_HOLDINGS = 5;
 const MAX_HOLDINGS = 20;
@@ -123,20 +125,11 @@ export default function BasketForm({
 
       <div style={{ background: "var(--bg-surface)", border: "1px solid var(--border)", padding: "24px 28px", maxWidth: 560 }}>
         <div style={{ marginBottom: 20 }}>
-          <label style={{ fontSize: 12, color: "var(--text-secondary)", display: "block", marginBottom: 6 }}>Basket Name</label>
-          <input
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            placeholder="e.g. Marine Shipping"
-            style={{
-              background: "var(--bg-base)", border: "1px solid var(--border)",
-              padding: "8px 12px", fontSize: 14, color: "var(--text-primary)", outline: "none", width: "100%",
-            }}
-          />
+          <TextInput label="Basket name" value={name} onChange={setName} placeholder="e.g. Marine Shipping" width="100%" />
         </div>
 
         <div style={{ marginBottom: 20 }}>
-          <label style={{ fontSize: 12, color: "var(--text-secondary)", display: "block", marginBottom: 8 }}>Weighting</label>
+          <div style={{ ...FIELD_LABEL_STYLE, marginBottom: 6 }}>Weighting</div>
           <div style={{ display: "flex", gap: 4 }}>
             <Button variant="range-toggle" active={weightingMethod === "equal"} onClick={() => setWeightingMethod("equal")}>
               Equal-weight
@@ -148,21 +141,13 @@ export default function BasketForm({
         </div>
 
         <div style={{ marginBottom: 16 }}>
-          <label style={{ fontSize: 12, color: "var(--text-secondary)", display: "block", marginBottom: 8 }}>
+          <div style={{ ...FIELD_LABEL_STYLE, marginBottom: 6 }}>
             Tickers ({tickers.length}/{MAX_HOLDINGS}, minimum {MIN_HOLDINGS})
-          </label>
+          </div>
           <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
             {tickers.map((t, i) => (
               <div key={i} style={{ display: "flex", alignItems: "center", gap: 4 }}>
-                <input
-                  value={t}
-                  onChange={(e) => updateTicker(i, e.target.value)}
-                  placeholder="AAPL"
-                  style={{
-                    width: 90, background: "var(--bg-base)", border: "1px solid var(--border)",
-                    padding: "6px 10px", fontSize: 13, color: "var(--text-primary)", outline: "none",
-                  }}
-                />
+                <TextInput value={t} onChange={(v) => updateTicker(i, v)} placeholder="AAPL" width={90} mono uppercase ariaLabel={`Ticker ${i + 1}`} />
                 {tickers.length > MIN_HOLDINGS && (
                   <button
                     onClick={() => removeTicker(i)}

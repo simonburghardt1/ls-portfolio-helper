@@ -1,3 +1,5 @@
+import Field from "./Field";
+
 /**
  * Dropdown with an optional label above it — the same label-over-control look as
  * PortfolioPicker and AssetSelector, so it also fits a PageHeader's `actions` slot.
@@ -25,11 +27,5 @@ export default function Select({ label, value, onChange, options, width = 240, a
       {options ? options.map((o) => <option key={o.value} value={o.value} disabled={o.disabled}>{o.label}</option>) : children}
     </select>
   );
-  if (!label) return control;
-  return (
-    <label style={{ display: "flex", flexDirection: "column", gap: 6, ...style }}>
-      <span style={{ fontSize: 11, color: "var(--text-secondary)", textTransform: "uppercase", letterSpacing: "0.05em" }}>{label}</span>
-      {control}
-    </label>
-  );
+  return <Field label={label} style={style}>{control}</Field>;
 }

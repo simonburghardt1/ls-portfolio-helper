@@ -2,6 +2,7 @@
 
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@/app/lib/api";
+import Field from "./Field";
 
 /**
  * Portfolio source picker for the portfolio risk pages — same label-over-control look as
@@ -23,10 +24,7 @@ export default function PortfolioPicker({ value, onChange, allowLive = false }) 
   }
 
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-      <label style={{ fontSize: 11, color: "var(--text-secondary)", textTransform: "uppercase", letterSpacing: "0.05em" }}>
-        Portfolio
-      </label>
+    <Field label="Portfolio">
       <select
         value={value ?? ""}
         onChange={handle}
@@ -44,6 +42,6 @@ export default function PortfolioPicker({ value, onChange, allowLive = false }) 
           </optgroup>
         )}
       </select>
-    </div>
+    </Field>
   );
 }
