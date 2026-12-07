@@ -1,522 +1,276 @@
 "use client";
 
-import { useState, useEffect } from "react";
-import PageHeader from "@/app/components/PageHeader";
+import { useState } from "react";
+import { useQueries, useQueryClient } from "@tanstack/react-query";
 import Page from "@/app/components/Page";
-import { API, authFetch } from "@/app/lib/api";
-import { fmtDate } from "@/app/lib/format";
+import PageHeader from "@/app/components/PageHeader";
+import Panel from "@/app/components/Panel";
+import DataTable from "@/app/components/DataTable";
+import Button from "@/app/components/Button";
+import InfoTip from "@/app/components/InfoTip";
+import TextInput from "@/app/components/TextInput";
+import { api } from "@/app/lib/api";
+import { fmtDate, fmtNum, fmtPctPoints, signColor } from "@/app/lib/format";
 
-
-// Consumer Confidence shows all 3 sub-series in the status strip
-const INDICATORS = [
+// One row per data source. `kind` says how its status response is shaped:
+//   series – { id: { label, count, latest_date | latest, fetched_at } } (several series)
+//   flat   – { count, latest_date, earliest_date?, latest_value?, fetched_at? }
+//   cot    – { contract: { label, latest_date } }
+//   cpi    – { count, total_series, latest_date, fetched_at }
+const SOURCES = [
   {
-    key:         "consumer-confidence",
-    label:       "Consumer Confidence",
-    description: "FRED (UMCSENT history) + UoM website scrape (latest UMCSENT, ICC, ICE). "
-               + "FRED often lags 1–2 months; the UoM scrape fills the gap.",
-    statusUrl:   `${API}/api/consumer-confidence/status`,
-    refreshUrl:  `${API}/api/consumer-confidence/refresh`,
-    // status returns { UMCSENT: {...}, UMICH_ICC: {...}, UMICH_ICE: {...} }
-    statusSeries: [
-      { key: "UMCSENT",   label: "Consumer Sentiment" },
-      { key: "UMICH_ICC", label: "Current Conditions" },
-      { key: "UMICH_ICE", label: "Consumer Expectations" },
-    ],
+    key: "consumer-confidence", label: "Consumer Confidence", kind: "series",
+    info: "FRED (UMCSENT history) plus the UoM website scrape for the latest UMCSENT, ICC and ICE. FRED often lags 1–2 months; the scrape fills the gap.",
+    status: "/api/consumer-confidence/status", refresh: "/api/consumer-confidence/refresh",
   },
   {
-    key:         "building-permits",
-    label:       "US Building Permits",
-    description: "PERMIT, HOUST, COMPUTSA via FRED API.",
-    statusUrl:   `${API}/api/building-permits/status`,
-    refreshUrl:  `${API}/api/building-permits/refresh`,
-    statusSeries: [
-      { key: "PERMIT",   label: "Building Permits" },
-      { key: "HOUST",    label: "Housing Starts" },
-      { key: "COMPUTSA", label: "Completions" },
-    ],
+    key: "building-permits", label: "US Building Permits", kind: "series",
+    info: "PERMIT, HOUST and COMPUTSA from FRED.",
+    status: "/api/building-permits/status", refresh: "/api/building-permits/refresh",
   },
   {
-    key:         "nfib",
-    label:       "NFIB Optimism",
-    description: "NFIB Small Business Optimism Index and 10 components via NFIB API.",
-    statusUrl:   `${API}/api/nfib/status`,
-    refreshUrl:  `${API}/api/nfib/refresh`,
-    // status is a flat object (not keyed by series)
-    statusSeries: null,
+    key: "nfib", label: "NFIB Optimism", kind: "flat",
+    info: "NFIB Small Business Optimism Index and its 10 components from the NFIB API.",
+    status: "/api/nfib/status", refresh: "/api/nfib/refresh",
   },
   {
-    key:         "market-regime",
-    label:       "Market Regime",
-    description: "Daily regime model: BMSB (30%), Market Breadth (28%), VIX (17%), Credit Spreads (25%). "
-               + "Uses SPY, RSP, ^VIX, HYG, LQD from yfinance (daily bars). "
-               + "Auto-refreshes daily at 22:00 UTC (after US market close). "
-               + "Use 'Seed' to do a full re-download from 1998 (needed after switching weekly→daily).",
-    statusUrl:   `${API}/api/market/regime/status`,
-    refreshUrl:  `${API}/api/market/regime/refresh`,
-    statusSeries: null,
-    isRegime:    true,
+    key: "market-regime", label: "Market Regime", kind: "flat",
+    info: "Daily regime model from SPY, RSP, ^VIX, HYG and LQD (yfinance). Refreshes daily at 22:00 UTC. Full reseed re-downloads everything from 1998.",
+    status: "/api/market/regime/status", refresh: "/api/market/regime/refresh",
+    seed: { path: "/api/market/regime/seed", label: "Full reseed" },
   },
   {
-    key:         "basket-regime",
-    label:       "Basket Regime",
-    description: "Per-Basket BMSB/Realized-Vol/Breadth/Relative-Strength composite (Story 3.2), "
-               + "persisted once daily for every Basket so the overview list page can show a score "
-               + "without recomputing full regime history live. Auto-refreshes daily at 22:20 UTC "
-               + "(after Market Regime and Commodity Prices).",
-    statusUrl:   `${API}/api/baskets/regime/status`,
-    refreshUrl:  `${API}/api/baskets/regime/refresh`,
-    statusSeries: null,
+    key: "basket-regime", label: "Basket Regime", kind: "flat",
+    info: "Regime score of every Basket, stored once a day for the Basket list. Refreshes daily at 22:20 UTC, after Market Regime and Commodity Prices.",
+    status: "/api/baskets/regime/status", refresh: "/api/baskets/regime/refresh",
   },
   {
-    key:         "cot",
-    label:       "COT Data",
-    description: "CFTC Commitments of Traders — 21 contracts via Socrata REST API (Disaggregated + TFF reports). Weekly cadence, updated each Friday.",
-    statusUrl:   `${API}/api/cot/status`,
-    refreshUrl:  `${API}/api/cot/refresh`,
-    // status returns {contract_key: {label, asset_class, latest_date}} — use cot-specific renderer
-    statusSeries: null,
-    isCot:       true,
+    key: "cot", label: "COT Data", kind: "cot",
+    info: "CFTC Commitments of Traders (Socrata API, Disaggregated and TFF reports). Weekly, published each Friday. Seed all loads the full history.",
+    status: "/api/cot/status", refresh: "/api/cot/refresh",
+    seed: { path: "/api/cot/seed", label: "Seed all" },
   },
   {
-    key:         "cpi-ppi",
-    label:       "CPI & PPI",
-    description: "21 FRED series: CPI All Items, Core CPI, PCE, Core PCE, PPI, and 16 CPI subcategories. Monthly data — cache TTL is 32 days; use Fetch Data to force a refresh after new monthly releases.",
-    statusUrl:   `${API}/api/cpi-ppi/status`,
-    refreshUrl:  `${API}/api/cpi-ppi/refresh`,
-    statusSeries: null,
-    isCpiPpi:    true,
+    key: "cpi-ppi", label: "CPI & PPI", kind: "cpi",
+    info: "21 FRED series: CPI, Core CPI, PCE, Core PCE, PPI and 16 CPI subcategories. Cached for 32 days; fetch after a new monthly release.",
+    status: "/api/cpi-ppi/status", refresh: "/api/cpi-ppi/refresh",
   },
 ];
 
-const DEFAULT_WEIGHTS_A = { bmsb: "0.30", breadth: "0.28", vix: "0.17", credit: "0.25" };
-const DEFAULT_WEIGHTS_B = { bmsb: "0.35", breadth: "0.30", vix: "0.20", credit: "0.15" };
+const minOf = (xs) => xs.filter(Boolean).sort()[0] ?? null;
+const maxOf = (xs) => xs.filter(Boolean).sort().at(-1) ?? null;
+
+/** A source's status response → { rows, through, fetched, detail } for its table row. */
+function summarize(src, st) {
+  if (!st) return { rows: null, through: null, fetched: null, detail: null };
+  if (src.kind === "series") {
+    const series = Object.values(st);
+    const dateOf = (s) => s.latest_date ?? s.latest;
+    return {
+      rows: series.reduce((n, s) => n + (s.count ?? 0), 0),
+      through: minOf(series.map(dateOf)),            // the stalest series is the one to refresh
+      fetched: minOf(series.map((s) => s.fetched_at)),
+      detail: series.map((s) => `${s.label} ${fmtDate(dateOf(s))}`).join(" · "),
+    };
+  }
+  if (src.kind === "cot") {
+    const contracts = Object.values(st);
+    const latest = maxOf(contracts.map((c) => c.latest_date));
+    const behind = contracts.filter((c) => c.latest_date !== latest).map((c) => c.label);
+    return {
+      rows: `${contracts.length} contracts`,
+      through: latest,
+      fetched: null,
+      detail: behind.length ? `Behind: ${behind.join(", ")}` : `All ${contracts.length} on the latest report`,
+    };
+  }
+  if (src.kind === "cpi") {
+    return { rows: `${st.count} / ${st.total_series} series`, through: st.latest_date, fetched: st.fetched_at, detail: null };
+  }
+  const parts = [];
+  if (st.earliest_date) parts.push(`since ${fmtDate(st.earliest_date)}`);
+  if (st.latest_value != null) parts.push(`latest value ${fmtNum(st.latest_value, 1)}`);
+  return { rows: st.count, through: st.latest_date, fetched: st.fetched_at ?? null, detail: parts.join(" · ") || null };
+}
+
+function fmtAgo(iso) {
+  if (!iso) return "—";
+  const s = (Date.now() - new Date(iso).getTime()) / 1000;
+  if (s < 60) return "just now";
+  if (s < 3600) return `${Math.floor(s / 60)}m ago`;
+  if (s < 86400) return `${Math.floor(s / 3600)}h ago`;
+  return `${Math.floor(s / 86400)}d ago`;
+}
 
 export default function IndicatorsAdminPage() {
-  const [statuses, setStatuses] = useState({});
-  const [fetching, setFetching] = useState({});
-  const [results,  setResults]  = useState({});
+  const queryClient = useQueryClient();
+  const statusQs = useQueries({
+    queries: SOURCES.map((src) => ({ queryKey: ["admin-status", src.key], queryFn: () => api.get(src.status) })),
+  });
+  const [running, setRunning] = useState({}); // source key → label of the running action
+  const [results, setResults] = useState({}); // source key → { ok, text }
 
-  const [compareOpen,    setCompareOpen]    = useState(false);
-  const [compareWeights, setCompareWeights] = useState({ a: DEFAULT_WEIGHTS_A, b: DEFAULT_WEIGHTS_B });
-  const [compareResult,  setCompareResult]  = useState(null);
-  const [comparing,      setComparing]      = useState(false);
-
-  useEffect(() => {
-    INDICATORS.forEach(ind => loadStatus(ind));
-  }, []);
-
-  async function loadStatus(ind) {
+  async function run(src, path, label) {
+    setRunning((r) => ({ ...r, [src.key]: label }));
+    setResults((r) => ({ ...r, [src.key]: null }));
     try {
-      const res  = await authFetch(ind.statusUrl);
-      const json = await res.json();
-      setStatuses(prev => ({ ...prev, [ind.key]: json }));
-    } catch {
-      setStatuses(prev => ({ ...prev, [ind.key]: null }));
+      const res = await api.post(path);
+      const warnings = [res?.fred_warning, res?.scrape_warning].filter(Boolean);
+      setResults((r) => ({ ...r, [src.key]: { ok: true, text: warnings.length ? `Done · ${warnings.join(" · ")}` : "Done" } }));
+      await queryClient.invalidateQueries({ queryKey: ["admin-status", src.key] });
+    } catch (e) {
+      setResults((r) => ({ ...r, [src.key]: { ok: false, text: e.message } }));
+    } finally {
+      setRunning((r) => ({ ...r, [src.key]: null }));
     }
   }
 
-  async function runCompare() {
+  const rows = SOURCES.map((src, i) => ({ src, q: statusQs[i], ...summarize(src, statusQs[i].data) }));
+
+  return (
+    <Page>
+      <PageHeader title="Indicator Data Refresh" subtitle="Manually trigger a data fetch for each economic indicator." />
+
+      <Panel flush>
+        <DataTable
+          inset
+          rowKey={(r) => r.src.key}
+          rows={rows}
+          columns={[
+            {
+              key: "source", label: "Source",
+              render: (r) => {
+                const result = results[r.src.key];
+                return (
+                  <div style={{ whiteSpace: "normal", lineHeight: 1.5 }}>
+                    <span style={{ color: "var(--text-primary)", fontWeight: 600 }}>{r.src.label}</span>{" "}
+                    <InfoTip text={r.src.info} />
+                    {r.q.isError && <div style={{ fontSize: 12, color: "var(--negative)" }}>Status unavailable: {r.q.error.message}</div>}
+                    {r.detail && <div style={{ fontSize: 12, color: "var(--text-secondary)" }}>{r.detail}</div>}
+                    {result && <div style={{ fontSize: 12, color: result.ok ? "var(--positive)" : "var(--negative)" }}>{result.text}</div>}
+                  </div>
+                );
+              },
+            },
+            { key: "rows", label: "Rows", numeric: true, width: 150, format: (v) => (v == null ? "—" : typeof v === "number" ? v.toLocaleString("en-US") : v) },
+            { key: "through", label: "Data through", numeric: true, width: 120, format: (v) => fmtDate(v) },
+            { key: "fetched", label: "Last fetched", numeric: true, width: 110, format: (v) => fmtAgo(v) },
+            {
+              key: "actions", label: "", align: "right", width: 230,
+              render: (r) => {
+                const busy = running[r.src.key];
+                return (
+                  <div style={{ display: "flex", gap: 6, justifyContent: "flex-end" }}>
+                    {r.src.seed && (
+                      <Button size="sm" disabled={!!busy} onClick={() => run(r.src, r.src.seed.path, r.src.seed.label)}>
+                        {busy === r.src.seed.label ? "Running…" : r.src.seed.label}
+                      </Button>
+                    )}
+                    <Button size="sm" variant="primary" disabled={!!busy} onClick={() => run(r.src, r.src.refresh, "Fetch")}>
+                      {busy === "Fetch" ? "Fetching…" : "Fetch"}
+                    </Button>
+                  </div>
+                );
+              },
+            },
+          ]}
+        />
+      </Panel>
+
+      <RegimeWeightCompare />
+    </Page>
+  );
+}
+
+// ── Market Regime: compare two weightings of the composite ──────────────────────
+
+const COMPONENTS = [
+  { key: "bmsb", label: "BMSB" },
+  { key: "breadth", label: "Breadth" },
+  { key: "vix", label: "VIX" },
+  { key: "credit", label: "Credit" },
+];
+const DEFAULT_WEIGHTS = {
+  a: { bmsb: "0.30", breadth: "0.28", vix: "0.17", credit: "0.25" },
+  b: { bmsb: "0.35", breadth: "0.30", vix: "0.20", credit: "0.15" },
+};
+const REGIMES = [
+  { key: "up", label: "Up", color: "var(--positive)" },
+  { key: "ranging", label: "Ranging", color: "var(--caution)" },
+  { key: "down", label: "Down", color: "var(--negative)" },
+];
+const COMPARE_INFO =
+  "In-sample only: a higher average return in the up regime can be data snooping rather than real predictive power. "
+  + "Prefer weightings with fewer transitions and an economic reason behind them. Weights that don't add up to 1 are normalized.";
+
+function RegimeWeightCompare() {
+  const [weights, setWeights] = useState(DEFAULT_WEIGHTS);
+  const [result, setResult] = useState(null);
+  const [comparing, setComparing] = useState(false);
+
+  const setW = (cfg, key, v) => setWeights((w) => ({ ...w, [cfg]: { ...w[cfg], [key]: v } }));
+  const sum = (cfg) => Object.values(weights[cfg]).reduce((s, v) => s + (parseFloat(v) || 0), 0);
+  const toNum = (obj) => Object.fromEntries(Object.entries(obj).map(([k, v]) => [k, parseFloat(v) || 0]));
+
+  async function compare() {
     setComparing(true);
-    setCompareResult(null);
+    setResult(null);
     try {
-      const toNum = (obj) => Object.fromEntries(Object.entries(obj).map(([k, v]) => [k, parseFloat(v) || 0]));
-      const res = await authFetch(`${API}/api/market/regime/compare`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ config_a: toNum(compareWeights.a), config_b: toNum(compareWeights.b) }),
-      });
-      if (!res.ok) throw new Error((await res.json().catch(() => ({}))).detail ?? `HTTP ${res.status}`);
-      setCompareResult(await res.json());
+      setResult(await api.post("/api/market/regime/compare", { config_a: toNum(weights.a), config_b: toNum(weights.b) }));
     } catch (e) {
-      setCompareResult({ error: e.message });
+      setResult({ error: e.message });
     } finally {
       setComparing(false);
     }
   }
 
-  async function fetchIndicator(ind) {
-    setFetching(prev => ({ ...prev, [ind.key]: true }));
-    setResults(prev => ({ ...prev, [ind.key]: null }));
-    try {
-      const res  = await authFetch(ind.refreshUrl, { method: "POST" });
-      if (!res.ok) {
-        const err = await res.json().catch(() => ({}));
-        throw new Error(err.detail ?? `HTTP ${res.status}`);
-      }
-      const json = await res.json();
-      setResults(prev => ({ ...prev, [ind.key]: { ok: true, data: json } }));
-      await loadStatus(ind);
-    } catch (e) {
-      setResults(prev => ({ ...prev, [ind.key]: { ok: false, error: e.message } }));
-    } finally {
-      setFetching(prev => ({ ...prev, [ind.key]: false }));
-    }
-  }
+  const pctRet = (v) => fmtPctPoints(v, 3);
 
   return (
-    <Page>
-
-        <PageHeader
-          title="Indicator Data Refresh"
-          subtitle="Manually trigger a data fetch for each economic indicator."
-        />
-
-        <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
-          {INDICATORS.map(ind => {
-            const status  = statuses[ind.key];
-            const loading = fetching[ind.key];
-            const result  = results[ind.key];
-
-            return (
-              <div key={ind.key} style={{ background: "var(--bg-surface)", border: "1px solid var(--border)", borderRadius: "var(--radius-none)", padding: 24 }}>
-
-                {/* Header */}
-                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 16, marginBottom: 18 }}>
-                  <div>
-                    <div style={{ fontSize: 16, fontWeight: 700, color: "#f9fafb", marginBottom: 4 }}>{ind.label}</div>
-                    <div style={{ fontSize: 12, color: "#4b5563", maxWidth: 600 }}>{ind.description}</div>
-                  </div>
-                  <div style={{ display: "flex", gap: 8 }}>
-                    {ind.isCot && (
-                      <button
-                        onClick={() => fetchIndicator({ ...ind, refreshUrl: `${API}/api/cot/seed` })}
-                        disabled={loading}
-                        style={loading ? btnDisabled : { ...btnFetch, background: "#1a1a2e", borderColor: "#312e81", color: "#a78bfa" }}
-                      >
-                        {loading ? "Seeding…" : "↓ Seed All"}
-                      </button>
-                    )}
-                    {ind.isRegime && (
-                      <button
-                        onClick={() => fetchIndicator({ ...ind, refreshUrl: `${API}/api/market/regime/seed` })}
-                        disabled={loading}
-                        style={loading ? btnDisabled : { ...btnFetch, background: "#1a1a2e", borderColor: "#312e81", color: "#a78bfa" }}
-                      >
-                        {loading ? "Seeding…" : "↓ Full Reseed"}
-                      </button>
-                    )}
-                    <button onClick={() => fetchIndicator(ind)} disabled={loading} style={loading ? btnDisabled : btnFetch}>
-                      {loading ? "Fetching…" : "↓ Fetch Data"}
-                    </button>
-                  </div>
-                </div>
-
-                {/* Market Regime status */}
-                {ind.isRegime && (
-                  <div>
-                    <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
-                      {[
-                        { label: "Rows",     value: status?.count         ?? "—" },
-                        { label: "From",     value: fmtDate(status?.earliest_date) },
-                        { label: "Latest",   value: fmtDate(status?.latest_date) },
-                        { label: "Interval", value: status?.interval      ?? "—" },
-                      ].map(({ label, value }) => (
-                        <div key={label} style={{ padding: "6px 12px", background: "var(--bg-elevated)", borderRadius: "var(--radius-none)" }}>
-                          <div style={{ fontSize: 10, color: "#4b5563", textTransform: "uppercase", letterSpacing: "0.06em" }}>{label}</div>
-                          <div style={{ fontSize: 13, color: "#9ca3af", fontVariantNumeric: "tabular-nums", marginTop: 2 }}>{value}</div>
-                        </div>
-                      ))}
-                      {!status && <div style={{ fontSize: 12, color: "#374151" }}>No data yet — run Full Reseed.</div>}
-                    </div>
-
-                    {/* Weight Comparison toggle */}
-                    <button
-                      onClick={() => setCompareOpen(o => !o)}
-                      style={{ marginTop: 14, fontSize: 12, color: "#60a5fa", background: "transparent", border: "1px solid #1e3a5f", borderRadius: 6, padding: "5px 12px", cursor: "pointer" }}
-                    >
-                      {compareOpen ? "▲ Hide Weight Comparison" : "▼ Weight Comparison"}
-                    </button>
-
-                    {compareOpen && (
-                      <RegimeWeightCompare
-                        weights={compareWeights}
-                        setWeights={setCompareWeights}
-                        onCompare={runCompare}
-                        comparing={comparing}
-                        result={compareResult}
-                      />
-                    )}
-                  </div>
-                )}
-
-                {/* COT status — compact contract grid */}
-                {ind.isCot && status ? (
-                  <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(200px, 1fr))", gap: 6 }}>
-                    {Object.entries(status).map(([key, info]) => (
-                      <div key={key} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "6px 10px", background: "var(--bg-elevated)", borderRadius: "var(--radius-none)" }}>
-                        <span style={{ fontSize: 12, color: "#6b7280" }}>{info.label}</span>
-                        <span style={{ fontSize: 12, color: info.latest_date ? "#9ca3af" : "#374151", fontVariantNumeric: "tabular-nums" }}>
-                          {fmtDate(info.latest_date)}
-                        </span>
-                      </div>
-                    ))}
-                  </div>
-                ) : ind.isCot ? (
-                  <div style={{ fontSize: 12, color: "#374151" }}>No data yet — run Seed to fetch full history.</div>
-                ) : null}
-
-                {/* CPI/PPI status */}
-                {ind.isCpiPpi && (
-                  <div style={{ display: "flex", gap: 24, flexWrap: "wrap" }}>
-                    <StatusItem
-                      label="Series Cached"
-                      value={status ? `${status.count} / ${status.total_series}` : "—"}
-                      valueColor={status?.count === status?.total_series ? "#9ca3af" : "#f59e0b"}
-                    />
-                    <StatusItem label="Data Through"  value={fmtDate(status?.latest_date)} />
-                    <StatusItem
-                      label="Last Fetched"
-                      value={status?.fetched_at ? formatRelative(status.fetched_at) : "Never"}
-                      valueColor={status?.fetched_at ? "#6b7280" : "#f59e0b"}
-                    />
-                  </div>
-                )}
-
-                {/* Per-series status rows */}
-                {!ind.isCot && !ind.isCpiPpi && ind.statusSeries ? (
-                  <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-                    {ind.statusSeries.map(s => {
-                      const row = status?.[s.key];
-                      return (
-                        <div key={s.key} style={{ display: "flex", alignItems: "center", gap: 20, padding: "8px 12px", background: "var(--bg-elevated)", borderRadius: "var(--radius-none)" }}>
-                          <span style={{ fontSize: 12, color: "#6b7280", width: 180, flexShrink: 0 }}>{s.label}</span>
-                          <StatusPill label="pts"    value={row?.count      ?? "—"} />
-                          <StatusPill label="latest" value={fmtDate(row?.latest_date)} />
-                          <StatusPill
-                            label="value"
-                            value={row?.latest_value != null ? row.latest_value.toFixed(1) : "—"}
-                            valueColor={row?.latest_value != null ? "#f9fafb" : "#374151"}
-                          />
-                          <StatusPill
-                            label="fetched"
-                            value={row?.fetched_at ? formatRelative(row.fetched_at) : "never"}
-                            valueColor={row?.fetched_at ? "#6b7280" : "#f59e0b"}
-                          />
-                        </div>
-                      );
-                    })}
-                  </div>
-                ) : !ind.isCot && !ind.isCpiPpi && !ind.isRegime ? (
-                  // Flat status (NFIB, Basket Regime). Value and fetch time only where the
-                  // endpoint reports them — the regime tables have neither.
-                  <div style={{ display: "flex", gap: 24, flexWrap: "wrap" }}>
-                    <StatusItem label="Data Points" value={status?.count      ?? "—"} />
-                    <StatusItem label="Latest Date"  value={fmtDate(status?.latest_date)} />
-                    {status && "latest_value" in status && (
-                      <StatusItem label="Latest Value" value={status.latest_value != null ? status.latest_value.toFixed(1) : "—"} />
-                    )}
-                    {status && "fetched_at" in status && (
-                      <StatusItem
-                        label="Last Fetched"
-                        value={status.fetched_at ? formatRelative(status.fetched_at) : "Never"}
-                        valueColor={status.fetched_at ? "#6b7280" : "#f59e0b"}
-                      />
-                    )}
-                  </div>
-                ) : null }
-
-
-                {/* Result after fetch */}
-                {result && (
-                  <div style={{
-                    marginTop: 14,
-                    padding: "12px 16px",
-                    borderRadius: 8,
-                    background: result.ok ? "rgba(22,163,74,0.08)" : "rgba(220,38,38,0.08)",
-                    border: `1px solid ${result.ok ? "rgba(22,163,74,0.25)" : "rgba(220,38,38,0.25)"}`,
-                    fontSize: 13,
-                  }}>
-                    {result.ok ? <ResultSuccess data={result.data} /> : (
-                      <span style={{ color: "#fca5a5" }}>Error: {result.error}</span>
-                    )}
-                  </div>
-                )}
-              </div>
-            );
-          })}
-        </div>
-    </Page>
-  );
-}
-
-function ResultSuccess({ data }) {
-  const entries = data.refreshed
-    ? Object.entries(data.refreshed)
-    : data.series_id
-      ? [[data.series_id, data]]
-      : [];
-
-  const warnings = [data.fred_warning, data.scrape_warning].filter(Boolean);
-
-  return (
-    <div>
-      <div style={{ color: "#86efac", marginBottom: warnings.length ? 6 : 0 }}>
-        ✓ Fetched{data.scrape_period ? ` · period: ${data.scrape_period}` : ""}{" — "}
-        {entries.map(([id, info], i) => (
-          <span key={id}>
-            <strong>{info.label ?? id}</strong>
-            {info.count != null ? `: ${info.count} pts` : ""}
-            {info.latest_date  ? `, latest ${fmtDate(info.latest_date)}` : ""}
-            {info.latest_value != null ? ` (${info.latest_value.toFixed(1)})` : ""}
-            {i < entries.length - 1 ? " · " : ""}
-          </span>
-        ))}
-        {/* NFIB flat response */}
-        {!entries.length && data.refreshed && (
-          <span>{JSON.stringify(data.refreshed).slice(0, 120)}</span>
-        )}
-      </div>
-      {warnings.map((w, i) => (
-        <div key={i} style={{ color: "#f59e0b", fontSize: 12 }}>⚠ {w}</div>
-      ))}
-    </div>
-  );
-}
-
-function StatusPill({ label, value, valueColor = "#9ca3af" }) {
-  return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 1 }}>
-      <span style={{ fontSize: 9, color: "#374151", textTransform: "uppercase", letterSpacing: "0.06em" }}>{label}</span>
-      <span style={{ fontSize: 13, fontWeight: 600, color: valueColor, fontVariantNumeric: "tabular-nums" }}>{value}</span>
-    </div>
-  );
-}
-
-function StatusItem({ label, value, valueColor = "#9ca3af" }) {
-  return (
-    <div>
-      <div style={{ fontSize: 10, color: "#4b5563", textTransform: "uppercase", letterSpacing: "0.07em", marginBottom: 3 }}>{label}</div>
-      <div style={{ fontSize: 14, fontWeight: 600, color: valueColor, fontVariantNumeric: "tabular-nums" }}>{value}</div>
-    </div>
-  );
-}
-
-function formatRelative(isoString) {
-  const diff = (Date.now() - new Date(isoString).getTime()) / 1000;
-  if (diff < 60)    return "just now";
-  if (diff < 3600)  return `${Math.floor(diff / 60)}m ago`;
-  if (diff < 86400) return `${Math.floor(diff / 3600)}h ago`;
-  return `${Math.floor(diff / 86400)}d ago`;
-}
-
-const COMP_META = [
-  { key: "bmsb",    label: "BMSB" },
-  { key: "breadth", label: "Breadth" },
-  { key: "vix",     label: "VIX" },
-  { key: "credit",  label: "Credit" },
-];
-
-const REGIME_COLORS = { up: "#22c55e", ranging: "#f59e0b", down: "#ef4444" };
-
-function RegimeWeightCompare({ weights, setWeights, onCompare, comparing, result }) {
-  function setW(cfg, key, val) {
-    setWeights(prev => ({ ...prev, [cfg]: { ...prev[cfg], [key]: val } }));
-  }
-
-  function weightSum(cfg) {
-    return Object.values(weights[cfg]).reduce((s, v) => s + (parseFloat(v) || 0), 0);
-  }
-
-  return (
-    <div style={{ marginTop: 16, padding: 16, background: "var(--bg-elevated)", borderRadius: "var(--radius-none)", border: "1px solid var(--border)" }}>
-      <div style={{ fontSize: 12, fontWeight: 700, color: "#94a3b8", letterSpacing: "0.07em", textTransform: "uppercase", marginBottom: 12 }}>
-        Weight Comparison
-      </div>
-
-      {/* Inputs */}
-      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16 }}>
-        {["a", "b"].map(cfg => (
-          <div key={cfg}>
-            <div style={{ fontSize: 11, color: "#4b5563", marginBottom: 8, textTransform: "uppercase", letterSpacing: "0.06em" }}>
-              Config {cfg.toUpperCase()}
-            </div>
-            {COMP_META.map(({ key, label }) => (
-              <div key={key} style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 6 }}>
-                <span style={{ fontSize: 12, color: "#6b7280", width: 60 }}>{label}</span>
-                <input
-                  type="number"
-                  step="0.01"
-                  min="0"
-                  max="1"
-                  value={weights[cfg][key]}
-                  onChange={e => setW(cfg, key, e.target.value)}
-                  style={{ width: 70, padding: "3px 7px", background: "#0f1d2e", border: "1px solid #1e2d3d", borderRadius: 4, color: "#e2e8f0", fontSize: 12, fontVariantNumeric: "tabular-nums" }}
-                />
-              </div>
+    <Panel title="Market Regime weight comparison" titleExtra={<InfoTip text={COMPARE_INFO} />}>
+      <div style={{ display: "flex", gap: "var(--space-6)", flexWrap: "wrap", alignItems: "flex-end" }}>
+        {["a", "b"].map((cfg) => (
+          <div key={cfg} style={{ display: "flex", gap: "var(--space-2)", alignItems: "flex-end" }}>
+            <span style={{ fontWeight: 600, color: "var(--text-primary)", paddingBottom: 6 }}>{cfg.toUpperCase()}</span>
+            {COMPONENTS.map(({ key, label }) => (
+              <TextInput
+                key={key} label={label} type="number" step="0.01" min="0" max="1" width={76} mono
+                value={weights[cfg][key]} onChange={(v) => setW(cfg, key, v)}
+              />
             ))}
-            <div style={{ fontSize: 11, color: Math.abs(weightSum(cfg) - 1) < 0.001 ? "#22c55e" : "#f59e0b", marginTop: 4 }}>
-              Sum: {weightSum(cfg).toFixed(2)} {Math.abs(weightSum(cfg) - 1) > 0.001 ? "(≠ 1, will be normalized)" : ""}
-            </div>
+            <span style={{ fontSize: 12, paddingBottom: 7, color: Math.abs(sum(cfg) - 1) < 0.001 ? "var(--text-secondary)" : "var(--caution)" }}>
+              Σ {sum(cfg).toFixed(2)}
+            </span>
           </div>
         ))}
+        <Button size="sm" variant="primary" disabled={comparing} onClick={compare}>{comparing ? "Comparing…" : "Compare"}</Button>
       </div>
 
-      {/* Compare button */}
-      <button
-        onClick={onCompare}
-        disabled={comparing}
-        style={{ marginTop: 14, padding: "7px 18px", background: comparing ? "transparent" : "#1e3a5f", border: "1px solid #2d5a8e", borderRadius: 6, color: comparing ? "#374151" : "#93c5fd", fontSize: 12, fontWeight: 600, cursor: comparing ? "default" : "pointer" }}
-      >
-        {comparing ? "Comparing…" : "Compare"}
-      </button>
-
-      {/* Results */}
-      {result?.error && (
-        <div style={{ marginTop: 12, color: "#fca5a5", fontSize: 12 }}>Error: {result.error}</div>
-      )}
-
+      {result?.error && <div style={{ marginTop: "var(--space-3)", color: "var(--negative)" }}>{result.error}</div>}
       {result && !result.error && (
-        <div style={{ marginTop: 16 }}>
-          <div style={{ fontSize: 11, color: "#4b5563", marginBottom: 8 }}>
-            {result.row_count} trading days · {result.date_range?.[0]} – {result.date_range?.[1]}
+        <div style={{ marginTop: "var(--space-4)" }}>
+          <div style={{ fontSize: 12, color: "var(--text-secondary)", marginBottom: "var(--space-2)" }}>
+            {result.row_count.toLocaleString("en-US")} trading days · {fmtDate(result.date_range?.[0])} – {fmtDate(result.date_range?.[1])}
           </div>
-          <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 12 }}>
-            <thead>
-              <tr>
-                <th style={thStyle}>Regime</th>
-                <th style={thStyle}>% Time A</th>
-                <th style={thStyle}>Avg Daily Ret A</th>
-                <th style={thStyle}>% Time B</th>
-                <th style={thStyle}>Avg Daily Ret B</th>
-              </tr>
-            </thead>
-            <tbody>
-              {["up", "ranging", "down"].map(regime => {
-                const a = result.config_a;
-                const b = result.config_b;
-                return (
-                  <tr key={regime}>
-                    <td style={{ ...tdStyle, color: REGIME_COLORS[regime], fontWeight: 600, textTransform: "capitalize" }}>{regime}</td>
-                    <td style={tdStyle}>{a.pct_time[regime]}%</td>
-                    <td style={{ ...tdStyle, color: a.avg_daily_return_pct[regime] >= 0 ? "#22c55e" : "#ef4444" }}>
-                      {a.avg_daily_return_pct[regime] != null ? `${a.avg_daily_return_pct[regime] >= 0 ? "+" : ""}${a.avg_daily_return_pct[regime].toFixed(3)}%` : "—"}
-                    </td>
-                    <td style={tdStyle}>{b.pct_time[regime]}%</td>
-                    <td style={{ ...tdStyle, color: b.avg_daily_return_pct[regime] >= 0 ? "#22c55e" : "#ef4444" }}>
-                      {b.avg_daily_return_pct[regime] != null ? `${b.avg_daily_return_pct[regime] >= 0 ? "+" : ""}${b.avg_daily_return_pct[regime].toFixed(3)}%` : "—"}
-                    </td>
-                  </tr>
-                );
-              })}
-              <tr>
-                <td style={{ ...tdStyle, color: "#6b7280" }}>Transitions</td>
-                <td style={tdStyle} colSpan={2}>{result.config_a.transitions}</td>
-                <td style={tdStyle} colSpan={2}>{result.config_b.transitions}</td>
-              </tr>
-            </tbody>
-          </table>
-          <div style={{ marginTop: 10, fontSize: 11, color: "#4b5563", fontStyle: "italic" }}>
-            ⚠ In-sample metrics only. Higher avg return in &quot;up&quot; regime may reflect data snooping rather than genuine predictive power. Prefer configs with fewer transitions and economically motivated weights.
-          </div>
+          <DataTable
+            autoWidth
+            rowKey="key"
+            rows={REGIMES.map((r) => ({
+              ...r,
+              timeA: result.config_a.pct_time[r.key], retA: result.config_a.avg_daily_return_pct[r.key],
+              timeB: result.config_b.pct_time[r.key], retB: result.config_b.avg_daily_return_pct[r.key],
+            }))}
+            footerRows={[{ key: "transitions", label: "Transitions", timeA: result.config_a.transitions, timeB: result.config_b.transitions }]}
+            columns={[
+              { key: "label", label: "Regime", color: (v, r) => r.color },
+              { key: "timeA", label: "Time A", numeric: true, format: (v, r) => (r.key === "transitions" ? String(v) : `${v}%`) },
+              { key: "retA", label: "Avg daily return A", numeric: true, format: (v) => (v == null ? "" : pctRet(v)), color: signColor },
+              { key: "timeB", label: "Time B", numeric: true, divider: true, format: (v, r) => (r.key === "transitions" ? String(v) : `${v}%`) },
+              { key: "retB", label: "Avg daily return B", numeric: true, format: (v) => (v == null ? "" : pctRet(v)), color: signColor },
+            ]}
+          />
         </div>
       )}
-    </div>
+    </Panel>
   );
 }
-
-const thStyle = { padding: "5px 10px", textAlign: "left", fontSize: 10, color: "#4b5563", textTransform: "uppercase", letterSpacing: "0.06em", borderBottom: "1px solid #1e2d3d" };
-const tdStyle = { padding: "6px 10px", color: "#9ca3af", fontVariantNumeric: "tabular-nums", borderBottom: "1px solid #0f1d2e" };
-
-const btnBase     = { borderRadius: 6, padding: "8px 16px", fontSize: 13, fontWeight: 600, cursor: "pointer", whiteSpace: "nowrap", transition: "opacity 0.15s" };
-const btnFetch    = { ...btnBase, background: "#1e3a5f", border: "1px solid #2d5a8e", color: "#93c5fd" };
-const btnDisabled = { ...btnBase, background: "transparent", border: "1px solid var(--border)", color: "#374151", cursor: "default" };
