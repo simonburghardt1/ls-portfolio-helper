@@ -2,6 +2,7 @@
 
 import { useMemo } from "react";
 import { describe } from "@/app/lib/stats";
+import { fmtPeriod } from "@/app/lib/format";
 
 /**
  * The numbers behind a <DistributionHistogram>: distribution, tails and quantiles against the
@@ -17,7 +18,7 @@ export default function DistributionStats({ values, dates, format, periodLabel =
   const s = useMemo(() => describe(values), [values]);
   if (!s) return null;
 
-  const at = (i) => (dates?.[i] ? ` · ${dates[i]}` : "");
+  const at = (i) => (dates?.[i] ? ` · ${fmtPeriod(dates[i])}` : "");
   const firstDate = dates?.find((d, i) => d && values[i] != null);
   const lastDate = dates && [...dates].reverse().find((d, i) => d && values[values.length - 1 - i] != null);
   const pct = (v) => `${(v * 100).toFixed(1)}%`;

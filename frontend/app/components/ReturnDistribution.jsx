@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { fmtPct, signColor } from "@/app/lib/format";
+import { fmtDate, fmtPct, signColor } from "@/app/lib/format";
 import Panel from "@/app/components/Panel";
 import InfoTip from "@/app/components/InfoTip";
 import LineChart from "@/app/components/LineChart";
@@ -131,7 +131,7 @@ export default function ReturnDistribution({ data, freqLabel, unit, periodLabel,
             rowKey="date"
             rows={tableRows}
             columns={[
-              { key: "date", label: unit === "week" ? "Week ending" : "Date" },
+              { key: "date", label: unit === "week" ? "Week ending" : "Date", format: fmtDate },
               { key: "value", label: "Value", numeric: true, format: (v) => (v == null ? "—" : v.toFixed(2)) },
               { key: "ret", label: "Return", numeric: true, format: fmtR, color: signColor },
               { key: "cum", label: `Cumulative, ${periodLabel}`, numeric: true, format: fmtR, color: signColor },

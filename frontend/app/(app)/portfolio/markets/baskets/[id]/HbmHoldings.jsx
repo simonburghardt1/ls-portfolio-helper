@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@/app/lib/api";
-import { fmtNum, fmtPct, signColor } from "@/app/lib/format";
+import { fmtDate, fmtNum, fmtPct, signColor } from "@/app/lib/format";
 import DataTable from "@/app/components/DataTable";
 import StateMessage from "@/app/components/StateMessage";
 
@@ -42,7 +42,7 @@ export default function HbmHoldings({ selectedCompares, onToggleCompare, compare
           aria-label="Rebalance date"
           style={{ background: "var(--bg-base)", border: "1px solid var(--border)", color: "var(--text-primary)", fontSize: 13, padding: "6px 10px", cursor: "pointer" }}
         >
-          {[...dates].reverse().map((d) => <option key={d} value={d}>{d}</option>)}
+          {[...dates].reverse().map((d) => <option key={d} value={d}>{fmtDate(d)}</option>)}
         </select>
         {rows.length > 0 && (
           <span style={{ fontSize: 12, fontFamily: "var(--font-family-mono)", color: "var(--text-secondary)" }}>

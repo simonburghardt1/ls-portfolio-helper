@@ -12,6 +12,7 @@ import DistributionHistogram from "@/app/components/DistributionHistogram";
 import DistributionStats from "@/app/components/DistributionStats";
 import { authFetch } from "@/app/lib/api";
 import { rangeFrom } from "@/app/lib/macro";
+import { fmtPctPoints } from "@/app/lib/format";
 
 const API = "http://localhost:8000";
 
@@ -58,7 +59,6 @@ function weeklyReturns(dates, closes) {
   return { values, dates: out };
 }
 
-const fmtR = (v) => `${v >= 0 ? "+" : ""}${v.toFixed(2)}%`;
 
 export default function CommodityPricesPage() {
   const [list, setList] = useState({});
@@ -152,10 +152,10 @@ export default function CommodityPricesPage() {
                   values={returns.values}
                   dates={returns.dates}
                   format={(v) => `${v.toFixed(0)}%`}
-                  marker={latest != null ? { value: latest, label: `Latest ${fmtR(latest)}` } : undefined}
+                  marker={latest != null ? { value: latest, label: `Latest ${fmtPctPoints(latest)}` } : undefined}
                   height={360}
                 />
-                <DistributionStats values={returns.values} dates={returns.dates} format={fmtR} periodLabel={period} />
+                <DistributionStats values={returns.values} dates={returns.dates} format={(v) => fmtPctPoints(v)} periodLabel={period} />
               </div>
             )}
           </Panel>

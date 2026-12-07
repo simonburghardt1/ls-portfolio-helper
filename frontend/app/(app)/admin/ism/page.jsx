@@ -4,6 +4,7 @@ import { useState } from "react";
 import PageHeader from "@/app/components/PageHeader";
 import Page from "@/app/components/Page";
 import { authFetch } from "@/app/lib/api";
+import { fmtMonth } from "@/app/lib/format";
 
 export default function IsmAdminPage() {
   const [text, setText] = useState("");
@@ -139,7 +140,7 @@ export default function IsmAdminPage() {
                   <span style={{ color: "#6b7280", fontSize: 11, fontFamily: "monospace", flex: 1, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                     {r.url}
                   </span>
-                  {r.date && <span style={{ color: "#93c5fd", fontSize: 12, flexShrink: 0 }}>{r.date}</span>}
+                  {r.date && <span style={{ color: "#93c5fd", fontSize: 12, flexShrink: 0 }}>{fmtMonth(r.date)}</span>}
                 </div>
                 {r.status === "ok" && r.components && (
                   <div style={{ display: "flex", gap: 8, flexWrap: "wrap", paddingLeft: 20 }}>

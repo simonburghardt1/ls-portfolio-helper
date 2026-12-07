@@ -4,6 +4,7 @@ import { useState, useEffect } from "react";
 import PageHeader from "@/app/components/PageHeader";
 import Page from "@/app/components/Page";
 import { authFetch } from "@/app/lib/api";
+import { fmtDate } from "@/app/lib/format";
 
 const API = "http://localhost:8000";
 
@@ -207,8 +208,8 @@ export default function IndicatorsAdminPage() {
                     <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
                       {[
                         { label: "Rows",     value: status?.count         ?? "—" },
-                        { label: "From",     value: status?.earliest_date ?? "—" },
-                        { label: "Latest",   value: status?.latest_date   ?? "—" },
+                        { label: "From",     value: fmtDate(status?.earliest_date) },
+                        { label: "Latest",   value: fmtDate(status?.latest_date) },
                         { label: "Interval", value: status?.interval      ?? "—" },
                       ].map(({ label, value }) => (
                         <div key={label} style={{ padding: "6px 12px", background: "var(--bg-elevated)", borderRadius: "var(--radius-none)" }}>
@@ -246,7 +247,7 @@ export default function IndicatorsAdminPage() {
                       <div key={key} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "6px 10px", background: "var(--bg-elevated)", borderRadius: "var(--radius-none)" }}>
                         <span style={{ fontSize: 12, color: "#6b7280" }}>{info.label}</span>
                         <span style={{ fontSize: 12, color: info.latest_date ? "#9ca3af" : "#374151", fontVariantNumeric: "tabular-nums" }}>
-                          {info.latest_date ?? "—"}
+                          {fmtDate(info.latest_date)}
                         </span>
                       </div>
                     ))}
@@ -263,7 +264,7 @@ export default function IndicatorsAdminPage() {
                       value={status ? `${status.count} / ${status.total_series}` : "—"}
                       valueColor={status?.count === status?.total_series ? "#9ca3af" : "#f59e0b"}
                     />
-                    <StatusItem label="Data Through"  value={status?.latest_date ?? "—"} />
+                    <StatusItem label="Data Through"  value={fmtDate(status?.latest_date)} />
                     <StatusItem
                       label="Last Fetched"
                       value={status?.fetched_at ? formatRelative(status.fetched_at) : "Never"}
@@ -281,7 +282,7 @@ export default function IndicatorsAdminPage() {
                         <div key={s.key} style={{ display: "flex", alignItems: "center", gap: 20, padding: "8px 12px", background: "var(--bg-elevated)", borderRadius: "var(--radius-none)" }}>
                           <span style={{ fontSize: 12, color: "#6b7280", width: 180, flexShrink: 0 }}>{s.label}</span>
                           <StatusPill label="pts"    value={row?.count      ?? "—"} />
-                          <StatusPill label="latest" value={row?.latest_date ?? "—"} />
+                          <StatusPill label="latest" value={fmtDate(row?.latest_date)} />
                           <StatusPill
                             label="value"
                             value={row?.latest_value != null ? row.latest_value.toFixed(1) : "—"}
@@ -301,7 +302,7 @@ export default function IndicatorsAdminPage() {
                   // endpoint reports them — the regime tables have neither.
                   <div style={{ display: "flex", gap: 24, flexWrap: "wrap" }}>
                     <StatusItem label="Data Points" value={status?.count      ?? "—"} />
-                    <StatusItem label="Latest Date"  value={status?.latest_date ?? "—"} />
+                    <StatusItem label="Latest Date"  value={fmtDate(status?.latest_date)} />
                     {status && "latest_value" in status && (
                       <StatusItem label="Latest Value" value={status.latest_value != null ? status.latest_value.toFixed(1) : "—"} />
                     )}
@@ -356,7 +357,7 @@ function ResultSuccess({ data }) {
           <span key={id}>
             <strong>{info.label ?? id}</strong>
             {info.count != null ? `: ${info.count} pts` : ""}
-            {info.latest_date  ? `, latest ${info.latest_date}` : ""}
+            {info.latest_date  ? `, latest ${fmtDate(info.latest_date)}` : ""}
             {info.latest_value != null ? ` (${info.latest_value.toFixed(1)})` : ""}
             {i < entries.length - 1 ? " · " : ""}
           </span>

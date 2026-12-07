@@ -5,7 +5,7 @@ import { useQuery } from "@tanstack/react-query";
 import { api } from "@/app/lib/api";
 import { distributionQuery, atrQuery, DEFAULT_PERIOD, DEFAULT_FREQ } from "@/app/lib/singleStockQueries";
 import { useStockSelection } from "@/app/store/stockSelectionStore";
-import { fmtPct } from "@/app/lib/format";
+import { fmtNum, fmtPct } from "@/app/lib/format";
 import Page from "@/app/components/Page";
 import PageHeader from "@/app/components/PageHeader";
 import Panel from "@/app/components/Panel";
@@ -25,7 +25,6 @@ const TABS = [
 const STOP_MULTIPLES = [1, 1.5, 2, 3];
 
 const atrAxis = (v) => `${v.toFixed(1)}%`;
-const fmtPrice = (v) => (v == null ? "—" : v.toFixed(2));
 const ordinal = (n) => `${n}${["th", "st", "nd", "rd"][n % 100 > 10 && n % 100 < 14 ? 0 : n % 10 < 4 ? n % 10 : 0] ?? "th"}`;
 
 export default function VolatilityPage() {
@@ -158,19 +157,19 @@ function AtrTab({ query, f, period, asset, controls }) {
         <div style={{ fontSize: 12.5, fontVariantNumeric: "tabular-nums" }}>
           <StatSection title={`ATR ${f.atr}`}>
             <StatRow label="Latest" value={pct(view.current)} />
-            {atrPrice != null && <StatRow label="In price" value={fmtPrice(atrPrice)} />}
+            {atrPrice != null && <StatRow label="In price" value={fmtNum(atrPrice)} />}
             <StatRow label="Percentile in period" value={view.rank == null ? "—" : ordinal(view.rank)} />
             <StatRow label="Median (dashed)" value={pct(view.median)} />
             <StatRow label="Low" value={`${pct(view.min.value)} · ${view.min.date ?? ""}`} />
             <StatRow label="High" value={`${pct(view.max.value)} · ${view.max.date ?? ""}`} />
           </StatSection>
           {atrPrice != null && (
-            <StatSection title="Stop distance" extra={`below ${fmtPrice(view.lastClose)}`}>
+            <StatSection title="Stop distance" extra={`below ${fmtNum(view.lastClose)}`}>
               {STOP_MULTIPLES.map((m) => (
                 <StatRow
                   key={m}
                   label={`${m}× ATR`}
-                  value={`${fmtPrice(view.lastClose - m * atrPrice)} · ${fmtPct(-m * view.current, 1)}`}
+                  value={`${fmtNum(view.lastClose - m * atrPrice)} · ${fmtPct(-m * view.current, 1)}`}
                 />
               ))}
             </StatSection>

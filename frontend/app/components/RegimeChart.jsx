@@ -10,6 +10,7 @@ import {
   PriceScaleMode,
 } from "lightweight-charts";
 import { resolveColor } from "@/app/lib/cssColor";
+import { fmtDate } from "@/app/lib/format";
 
 // Colours passed in (price/overlays/components/regimeColors) may be CSS vars; they are
 // resolved before they reach the canvas. The shading needs alpha, so these stay literal
@@ -363,7 +364,7 @@ export default function RegimeChart({
             background: "var(--bg-elevated)", border: "1px solid var(--border)", borderRadius: "var(--radius-none)",
             padding: "8px 12px", fontSize: 12, pointerEvents: "none", zIndex: 10, minWidth: 150,
           }}>
-            <div style={{ color: "var(--text-secondary)", marginBottom: 4 }}>{tooltip.date}</div>
+            <div style={{ color: "var(--text-secondary)", marginBottom: 4 }}>{fmtDate(tooltip.date)}</div>
             {tooltip.price != null && <div style={{ color: "var(--text-primary)" }}>{price.label} <strong>{formatValue(tooltip.price)}</strong></div>}
             {tooltip.overlays.map((ov) => ov.value != null && (
               <div key={ov.label} style={{ color: ov.color }}>{ov.label} <strong>{formatValue(ov.value)}</strong></div>

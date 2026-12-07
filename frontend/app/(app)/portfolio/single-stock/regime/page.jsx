@@ -4,7 +4,7 @@ import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { regimeQuery } from "@/app/lib/singleStockQueries";
 import { useStockSelection } from "@/app/store/stockSelectionStore";
-import { fmtPct, signColor } from "@/app/lib/format";
+import { fmtNum, fmtPct, fmtSigned, signColor } from "@/app/lib/format";
 import { scoreToRegime, lastNonNull, getCurrentRegimeInfo } from "@/app/lib/regime";
 import Page from "@/app/components/Page";
 import PageHeader from "@/app/components/PageHeader";
@@ -47,8 +47,7 @@ function visibleRangeFor(label) {
   return { from: from.toISOString().slice(0, 10), to: to.toISOString().slice(0, 10) };
 }
 
-const fmtScore = (v) => (v == null ? "—" : `${v > 0 ? "+" : ""}${v.toFixed(2)}`);
-const fmtPrice = (v) => (v == null ? "—" : v.toFixed(2));
+const fmtScore = (v) => fmtSigned(v, 2);
 
 export default function StockRegimePage() {
   const { lastStock, setAsset } = useStockSelection();
@@ -176,7 +175,7 @@ function ComponentsPanel({ data }) {
       if (d.price == null || d.ema21 == null || d.sma20 == null) return "—";
       const lo = Math.min(d.ema21, d.sma20), hi = Math.max(d.ema21, d.sma20);
       const where = d.price > hi ? "above" : d.price < lo ? "below" : "inside";
-      return `Price ${fmtPrice(d.price)} ${where} band ${fmtPrice(lo)}–${fmtPrice(hi)}${d.ema21 > d.sma20 ? ", EMA above SMA" : ", EMA below SMA"}`;
+      return `Price ${fmtNum(d.price)} ${where} band ${fmtNum(lo)}–${fmtNum(hi)}${d.ema21 > d.sma20 ? ", EMA above SMA" : ", EMA below SMA"}`;
     },
     vol: () => (d.realized_vol == null ? "—" : `30D ${fmtPct(d.realized_vol, 1, { sign: false })} in 52W range ${fmtPct(d.vol_min_52w, 1, { sign: false })}–${fmtPct(d.vol_max_52w, 1, { sign: false })}`),
     relative_strength: () => (d.rs_vs_ma == null ? "—" : `${data.ticker}/SPY ${fmtPct(d.rs_vs_ma, 1)} vs. 10W average`),

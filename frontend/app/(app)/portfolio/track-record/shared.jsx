@@ -7,48 +7,16 @@ import CellInput from "@/app/components/CellInput";
 
 // Re-exported so the tab components keep importing them from "./shared"
 export { SideTag, CellInput };
+export { fmtUsd, fmtEur, fmtCompact, fmtPctPoints, fmtDate } from "@/app/lib/format";
 
 export const API = process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8000";
 
 // ── Formatting ─────────────────────────────────────────────────────────────────
 
-export function fmtUsd(v, { sign = false, dp = 0 } = {}) {
-  if (v == null || Number.isNaN(v)) return "—";
-  const s = sign && v > 0 ? "+" : v < 0 ? "−" : "";
-  return `${s}$${Math.abs(v).toLocaleString("en-US", { minimumFractionDigits: dp, maximumFractionDigits: dp })}`;
-}
-
-export function fmtEur(v, { sign = false } = {}) {
-  if (v == null || Number.isNaN(v)) return "—";
-  const s = sign && v > 0 ? "+" : v < 0 ? "−" : "";
-  return `${s}€${Math.abs(v).toLocaleString("en-US", { maximumFractionDigits: 0 })}`;
-}
-
-/** 12345 → "$12.3K", 1234567 → "$1.23M" */
-export function fmtCompact(v, currency = "$", { sign = false } = {}) {
-  if (v == null || Number.isNaN(v)) return "—";
-  const a = Math.abs(v);
-  const s = sign && v > 0 ? "+" : v < 0 ? "−" : "";
-  const body = a >= 1e6 ? `${(a / 1e6).toFixed(2)}M` : a >= 1e3 ? `${(a / 1e3).toFixed(1)}K` : a.toFixed(0);
-  return `${s}${currency}${body}`;
-}
-
-/** Plain percent value (already ×100, as the track-record API returns it) */
-export function fmtPctPoints(v, dp = 2, { sign = true } = {}) {
-  if (v == null || Number.isNaN(v)) return "—";
-  return `${sign && v > 0 ? "+" : ""}${v.toFixed(dp)}%`;
-}
-
 export function fmtPrice(v) {
   if (v == null || v === "" || Number.isNaN(Number(v))) return "—";
   const n = Number(v);
   return n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: n < 10 ? 4 : 2 });
-}
-
-export function fmtDate(iso) {
-  if (!iso) return "—";
-  const [y, m, d] = iso.split("-");
-  return `${d}.${m}.${y}`;
 }
 
 export function tradingDays(start, end) {

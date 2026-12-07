@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@/app/lib/api";
-import { fmtPct, signColor } from "@/app/lib/format";
+import { fmtPct, fmtUsd, signColor } from "@/app/lib/format";
 import { heatColor } from "@/app/lib/heat";
 import { usePortfolioSelectionStore } from "@/app/store/portfolioSelectionStore";
 import Page from "@/app/components/Page";
@@ -33,12 +33,6 @@ const MATRIX_TABS = [
 const SHARPES = [0.5, 1.0, 1.5, 2.0];
 
 const pct = (v, dp = 2) => fmtPct(v, dp, { sign: false });
-
-function fmtUsd(v) {
-  if (v == null) return "—";
-  const abs = Math.abs(v).toLocaleString("en-US", { maximumFractionDigits: 0 });
-  return `${v < 0 ? "−" : ""}$${abs}`;
-}
 
 export default function PortfolioVolatilityPage() {
   const { selectedPortfolioId, setSelectedPortfolio } = usePortfolioSelectionStore();

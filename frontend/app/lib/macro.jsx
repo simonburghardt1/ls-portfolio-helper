@@ -1,6 +1,6 @@
 // Shared bits of the macro indicator pages (monthly/quarterly FRED-style series).
 
-import { signColor } from "@/app/lib/format";
+import { fmtMonth, signColor } from "@/app/lib/format";
 
 export const MACRO_RANGES = [
   { label: "5Y", years: 5 },
@@ -15,12 +15,6 @@ export function rangeFrom(years) {
   const from = new Date();
   from.setFullYear(from.getFullYear() - years);
   return { from: from.toISOString().slice(0, 10), to: new Date().toISOString().slice(0, 10) };
-}
-
-/** "2026-09-01" → "Sep 2026" */
-export function fmtMonth(date) {
-  if (!date) return "";
-  return new Date(date).toLocaleString("en-US", { month: "short", year: "numeric", timeZone: "UTC" });
 }
 
 /**

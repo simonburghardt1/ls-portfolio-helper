@@ -8,7 +8,7 @@ import KpiCard from "@/app/components/KpiCard";
 import Button from "@/app/components/Button";
 import DataTable from "@/app/components/DataTable";
 import StateMessage from "@/app/components/StateMessage";
-import { API, MONO, SideTag, fmtPrice } from "./shared";
+import { API, MONO, SideTag, fmtDate, fmtPrice } from "./shared";
 
 /** IBKR activity-statement import: choose CSV → preview → confirm. Rendered when opened from the page header. */
 export default function IbkrImport({ onImported, onClose }) {
@@ -100,8 +100,8 @@ export default function IbkrImport({ onImported, onClose }) {
                   { key: "shares", label: "Qty", numeric: true },
                   { key: "avg_entry_price", label: "Entry px", numeric: true, format: (v) => fmtPrice(v) },
                   { key: "avg_exit_price", label: "Exit px", numeric: true, format: (v) => fmtPrice(v) },
-                  { key: "entry_date", label: "Entry" },
-                  { key: "exit_date", label: "Exit" },
+                  { key: "entry_date", label: "Entry", format: fmtDate },
+                  { key: "exit_date", label: "Exit", format: fmtDate },
                   { key: "pnl_dollar", label: "PnL (€)", numeric: true, format: (v) => `${v >= 0 ? "+" : "−"}€${Math.abs(v).toFixed(2)}`, color: signColor },
                 ]}
               />

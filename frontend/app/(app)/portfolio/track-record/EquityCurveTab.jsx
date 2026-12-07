@@ -3,13 +3,13 @@
 import { useEffect, useRef, useState } from "react";
 import { createChart, ColorType, CrosshairMode, LineSeries } from "lightweight-charts";
 import { authFetch } from "@/app/lib/api";
-import { signColor } from "@/app/lib/format";
+import { fmtNum, fmtPct, fmtPctPoints, signColor } from "@/app/lib/format";
 import Panel from "@/app/components/Panel";
 import KpiCard from "@/app/components/KpiCard";
 import Button from "@/app/components/Button";
 import DataTable from "@/app/components/DataTable";
 import StateMessage from "@/app/components/StateMessage";
-import { API, CellInput, fmtUsd } from "./shared";
+import { API, CellInput, fmtDate, fmtUsd } from "./shared";
 
 const PERIODS = [
   { label: "1Y", years: 1 },
@@ -18,9 +18,6 @@ const PERIODS = [
   { label: "All", years: null },
 ];
 
-const num = (v, d = 2) => (v == null || Number.isNaN(v) ? "—" : Number(v).toFixed(d));
-const pctPts = (v, d = 2) => (v == null ? "—" : `${v > 0 ? "+" : ""}${Number(v).toFixed(d)}%`);
-const pctFrac = (v, d = 2) => (v == null ? "—" : `${(v * 100).toFixed(d)}%`);
 
 // Closest SPY value for a date (±5 days covers weekends and market holidays)
 function nearest(map, dateStr) {
@@ -179,20 +176,20 @@ export default function EquityCurveTab() {
     };
   }).reverse();
 
-  const dd = (v) => (v != null && v < -0.0001 ? pctFrac(v) : "—");
+  const dd = (v) => (v != null && v < -0.0001 ? fmtPct(v, 2, { sign: false }) : "—");
   const idxColor = (v) => (v == null ? undefined : v >= 100 ? "var(--positive)" : "var(--negative)");
 
   return (
     <>
       {stats && (
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(140px, 1fr))", gap: "var(--space-3)", marginBottom: "var(--space-5)" }}>
-          <KpiCard label="Total return" formatted={pctPts(stats.total_return)} valueColor={signColor(stats.total_return)} />
-          <KpiCard label="Annual return" formatted={pctPts(stats.mean_return_annual)} valueColor={signColor(stats.mean_return_annual)} caption={`Weekly ${pctPts(stats.mean_return_weekly, 3)}`} />
-          <KpiCard label="Volatility" formatted={`${num(stats.std_annual)}%`} caption={`Downside ${num(stats.downside_dev_annual)}%`} />
-          <KpiCard label="Max drawdown" formatted={pctPts(stats.max_drawdown)} valueColor={signColor(stats.max_drawdown)} />
-          <KpiCard label="Sharpe" formatted={num(stats.sharpe)} valueColor={signColor(stats.sharpe)} />
-          <KpiCard label="Sortino" formatted={num(stats.sortino)} valueColor={signColor(stats.sortino)} />
-          <KpiCard label="Calmar" formatted={num(stats.calmar)} valueColor={signColor(stats.calmar)} />
+          <KpiCard label="Total return" formatted={fmtPctPoints(stats.total_return)} valueColor={signColor(stats.total_return)} />
+          <KpiCard label="Annual return" formatted={fmtPctPoints(stats.mean_return_annual)} valueColor={signColor(stats.mean_return_annual)} caption={`Weekly ${fmtPctPoints(stats.mean_return_weekly, 3)}`} />
+          <KpiCard label="Volatility" formatted={`${fmtNum(stats.std_annual)}%`} caption={`Downside ${fmtNum(stats.downside_dev_annual)}%`} />
+          <KpiCard label="Max drawdown" formatted={fmtPctPoints(stats.max_drawdown)} valueColor={signColor(stats.max_drawdown)} />
+          <KpiCard label="Sharpe" formatted={fmtNum(stats.sharpe)} valueColor={signColor(stats.sharpe)} />
+          <KpiCard label="Sortino" formatted={fmtNum(stats.sortino)} valueColor={signColor(stats.sortino)} />
+          <KpiCard label="Calmar" formatted={fmtNum(stats.calmar)} valueColor={signColor(stats.calmar)} />
         </div>
       )}
 
@@ -201,7 +198,7 @@ export default function EquityCurveTab() {
         titleExtra={
           <span style={{ fontFamily: "var(--font-family-mono)", fontSize: 12, color: "var(--text-primary)" }}>
             {fmtUsd(netCapital + totalPnl)}{" "}
-            {retPct != null && <span style={{ color: signColor(retPct) }}>{pctPts(retPct)}</span>}
+            {retPct != null && <span style={{ color: signColor(retPct) }}>{fmtPctPoints(retPct)}</span>}
           </span>
         }
         actions={<Button variant="secondary" onClick={() => setShowCapital((p) => !p)}>{showCapital ? "Hide" : "Deposits & withdrawals"}</Button>}
@@ -254,18 +251,18 @@ export default function EquityCurveTab() {
           rows={tableRows}
           empty="No performance data yet."
           columns={[
-            { key: "date", label: "Week", render: (r) => <span style={{ fontFamily: "var(--font-family-mono)", color: "var(--text-secondary)" }}>{r.date}</span> },
+            { key: "date", label: "Week", render: (r) => <span style={{ fontFamily: "var(--font-family-mono)", color: "var(--text-secondary)" }}>{fmtDate(r.date)}</span> },
             { key: "weekly_unrealized", label: "Unrealized", numeric: true, format: (v) => (v ? fmtUsd(v, { sign: true }) : "—"), color: signColor },
             { key: "cum_realized", label: "Realized (cum.)", numeric: true, format: (v) => (v ? fmtUsd(v, { sign: true }) : "—"), color: signColor },
             { key: "deposit", label: "Deposit", numeric: true, format: (v) => (v ? fmtUsd(v) : "—") },
             { key: "withdrawal", label: "Withdrawal", numeric: true, format: (v) => (v ? fmtUsd(v) : "—") },
             { key: "capital", label: "Net capital", numeric: true, format: (v) => fmtUsd(v), color: () => "var(--text-secondary)" },
             { key: "account_value", label: "Value", numeric: true, format: (v) => fmtUsd(v) },
-            { key: "port_return", label: "Return", numeric: true, format: (v) => pctFrac(v), color: signColor },
-            { key: "port_index", label: "Index", numeric: true, format: (v) => num(v), color: idxColor },
+            { key: "port_return", label: "Return", numeric: true, format: (v) => fmtPct(v, 2, { sign: false }), color: signColor },
+            { key: "port_index", label: "Index", numeric: true, format: (v) => fmtNum(v), color: idxColor },
             { key: "drawdown", label: "Drawdown", numeric: true, format: dd, color: (v) => (v < -0.0001 ? "var(--negative)" : "var(--text-disabled)") },
-            { key: "spx_price", label: "SPX", numeric: true, divider: true, format: (v) => num(v), color: () => "var(--text-secondary)" },
-            { key: "spx_index", label: "SPX index", numeric: true, format: (v) => num(v), color: idxColor },
+            { key: "spx_price", label: "SPX", numeric: true, divider: true, format: (v) => fmtNum(v), color: () => "var(--text-secondary)" },
+            { key: "spx_index", label: "SPX index", numeric: true, format: (v) => fmtNum(v), color: idxColor },
             { key: "spx_drawdown", label: "SPX DD", numeric: true, format: dd, color: (v) => (v != null && v < -0.0001 ? "var(--negative)" : "var(--text-disabled)") },
           ]}
         />

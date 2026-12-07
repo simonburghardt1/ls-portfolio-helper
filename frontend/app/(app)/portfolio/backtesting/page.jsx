@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { authFetch, api } from "@/app/lib/api";
-import { fmtPct, signColor } from "@/app/lib/format";
+import { fmtDate, fmtPct, signColor } from "@/app/lib/format";
 import { usePortfolioSelectionStore } from "@/app/store/portfolioSelectionStore";
 import Page from "@/app/components/Page";
 import PageHeader from "@/app/components/PageHeader";
@@ -48,7 +48,6 @@ const METHOD_INFO =
   "Buy & hold: bought at the target weights at the start of the period, then left to drift (each period in the returns table starts on its own first day).";
 const otherMethod = (m) => (m === "rebalanced" ? "buyhold" : "rebalanced");
 
-const pct = (v, dp = 2) => fmtPct(v, dp);
 
 // ── Pure helpers ───────────────────────────────────────────────────────────────
 
@@ -373,7 +372,7 @@ export default function BacktestingPage() {
         title="Positions"
         titleExtra={
           <span style={{ fontSize: 12, color: "var(--text-secondary)", fontFamily: "var(--font-family-mono)" }}>
-            {sum.count} · {sum.longs} L / {sum.shorts} S · gross {fmtPct(sum.gross, 0, { sign: false })} · net <span style={{ color: signColor(sum.net) }}>{pct(sum.net, 0)}</span>
+            {sum.count} · {sum.longs} L / {sum.shorts} S · gross {fmtPct(sum.gross, 0, { sign: false })} · net <span style={{ color: signColor(sum.net) }}>{fmtPct(sum.net, 0)}</span>
             {" · "}β {analyticsStatus === "loading" ? "…" : portfolioBeta != null ? portfolioBeta.toFixed(2) : "—"}
             {" · "}corr {analyticsStatus === "loading" ? "…" : portfolioCorr != null ? portfolioCorr.toFixed(2) : "—"}
           </span>
@@ -453,7 +452,7 @@ export default function BacktestingPage() {
           <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(160px, 1fr))", gap: "var(--space-3)", marginBottom: "var(--space-5)" }}>
             <KpiCard label="Sharpe" formatted={view.risk_metrics?.sharpe?.toFixed(2) ?? "—"} valueColor={signColor(view.risk_metrics?.sharpe)} caption="Full backtest" />
             <KpiCard label="Sortino" formatted={view.risk_metrics?.sortino?.toFixed(2) ?? "—"} valueColor={signColor(view.risk_metrics?.sortino)} caption="Full backtest" />
-            <KpiCard label="Max drawdown" formatted={pct(view.risk_metrics?.max_dd)} valueColor="var(--negative)" caption="Full backtest" />
+            <KpiCard label="Max drawdown" formatted={fmtPct(view.risk_metrics?.max_dd)} valueColor="var(--negative)" caption="Full backtest" />
             <KpiCard label="Volatility" formatted={fmtPct(view.risk_metrics?.ann_vol, 2, { sign: false })} caption="Annualized" />
           </div>
 
@@ -471,7 +470,7 @@ export default function BacktestingPage() {
                 ]}
                 columns={[
                   { key: "name", label: "", render: (r) => <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}><span style={{ width: 10, height: 2, background: r.color }} />{r.name}</span> },
-                  ...PERIODS.map((p) => ({ key: p, label: p, numeric: true, format: (v) => pct(v), color: (v) => signColor(v) })),
+                  ...PERIODS.map((p) => ({ key: p, label: p, numeric: true, format: (v) => fmtPct(v), color: (v) => signColor(v) })),
                 ]}
               />
             </Panel>
@@ -551,9 +550,9 @@ export default function BacktestingPage() {
               rowKey="date"
               rows={rows}
               columns={[
-                { key: "date", label: "Date", render: (r) => <span style={{ fontFamily: "var(--font-family-mono)", color: "var(--text-secondary)" }}>{r.date}</span> },
-                { key: "daily_return", label: frequency === "daily" ? "Return" : "Weekly return", numeric: true, format: (v) => pct(v), color: (v) => signColor(v) },
-                { key: "cumulative_return", label: `Cumulative since ${view.daily?.[0]?.date ?? "start"}`, numeric: true, format: (v) => pct(v), color: (v) => signColor(v) },
+                { key: "date", label: "Date", render: (r) => <span style={{ fontFamily: "var(--font-family-mono)", color: "var(--text-secondary)" }}>{fmtDate(r.date)}</span> },
+                { key: "daily_return", label: frequency === "daily" ? "Return" : "Weekly return", numeric: true, format: (v) => fmtPct(v), color: (v) => signColor(v) },
+                { key: "cumulative_return", label: `Cumulative since ${view.daily?.[0]?.date ? fmtDate(view.daily[0].date) : "start"}`, numeric: true, format: (v) => fmtPct(v), color: (v) => signColor(v) },
               ]}
             />
           </Panel>

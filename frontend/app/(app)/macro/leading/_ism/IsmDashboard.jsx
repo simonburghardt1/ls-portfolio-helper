@@ -17,6 +17,7 @@ import { toggleKeepOne } from "@/app/components/SeriesCards";
 import { authFetch } from "@/app/lib/api";
 import { latestLegend } from "@/app/lib/macro";
 import IsmMarketView from "./IsmMarketView";
+import { MONTHS, fmtMonth } from "@/app/lib/format";
 
 /**
  * ISM Manufacturing and ISM Services share this page; `config` holds what differs:
@@ -39,12 +40,6 @@ const RANGES = [
   { label: "All", years: null },
 ];
 
-const MONTHS = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
-
-function fmtDate(d) {
-  const [y, m] = d.split("-");
-  return `${MONTHS[parseInt(m) - 1]}-${y.slice(2)}`;
-}
 
 function rangeFrom(years) {
   if (!years) return null;
@@ -191,7 +186,7 @@ function HeatmapView({ series, labels, components, config }) {
 
   const cellW = 76;
   const rowH  = 28;
-  const dateW = 64;
+  const dateW = 76;
   const gridW = dateW + components.length * cellW;
 
   const gridRef   = useRef(null);
@@ -247,7 +242,7 @@ function HeatmapView({ series, labels, components, config }) {
       {allDates.map((d) => (
         <div key={d} style={{ display: "flex", alignItems: "center", marginBottom: 2 }}>
           <div style={{ width: dateW, flexShrink: 0, fontSize: 12, color: "var(--text-secondary)", paddingRight: 8, textAlign: "right", whiteSpace: "nowrap" }}>
-            {fmtDate(d)}
+            {fmtMonth(d)}
           </div>
           {components.map((col) => {
             const val = lookup[col]?.[d];
@@ -344,10 +339,9 @@ function ComponentRankHeatmap({ data }) {
           <div style={{ display: "flex", alignItems: "flex-end", marginBottom: 4 }}>
             <div style={{ ...pinned, width: industryW, flexShrink: 0, alignSelf: "stretch" }} />
             {dates.map((d) => (
-              <div key={d} style={{ width: cellW, flexShrink: 0, marginRight: 1, height: 48, display: "flex", alignItems: "flex-end", justifyContent: "center" }}>
-                <div style={{ fontSize: 8, color: "var(--text-secondary)", transform: "rotate(-40deg)", transformOrigin: "bottom center", whiteSpace: "nowrap", marginBottom: 2 }}>
-                  {fmtDate(d)}
-                </div>
+              <div key={d} style={{ width: cellW, flexShrink: 0, marginRight: 1, display: "flex", flexDirection: "column", alignItems: "center", fontSize: 9, lineHeight: "11px", color: "var(--text-secondary)" }}>
+                <span>{MONTHS[Number(d.slice(5, 7)) - 1]}</span>
+                <span style={{ color: "var(--text-disabled)" }}>{d.slice(0, 4)}</span>
               </div>
             ))}
           </div>
@@ -367,7 +361,7 @@ function ComponentRankHeatmap({ data }) {
               {dates.map((d, j) => {
                 const s = scores[ind]?.[j] ?? 0;
                 return (
-                  <div key={j} title={`${ind} ${fmtDate(d)}: ${s}`} style={{
+                  <div key={j} title={`${ind} ${fmtMonth(d)}: ${s}`} style={{
                     width: cellW, height: 18, flexShrink: 0, marginRight: 1,
                     background: scoreColor(s), borderRadius: 2,
                     display: "flex", alignItems: "center", justifyContent: "center",
@@ -440,7 +434,7 @@ function IndustryCommentsView({ base }) {
           rowKey="date"
           empty="No data for this industry."
           columns={[
-            { key: "date", label: "Month", width: 90, format: fmtDate, color: () => "var(--text-secondary)" },
+            { key: "date", label: "Month", width: 90, format: fmtMonth, color: () => "var(--text-secondary)" },
             {
               key: "score", label: "PMI rank", width: 170,
               render: (r) => r.score > 0 ? <span style={{ color: "var(--positive)" }}>Growing · {r.score}/{r.total_growing}</span>
@@ -463,11 +457,6 @@ function IndustryCommentsView({ base }) {
 }
 
 // ── Full Report Tab ────────────────────────────────────────────────────────────
-
-function fmtMonthLong(d) {
-  const [y, m] = d.split("-");
-  return `${["January","February","March","April","May","June","July","August","September","October","November","December"][parseInt(m) - 1]} ${y}`;
-}
 
 function FullReportView({ base }) {
   const [dates, setDates]       = useState(null);
@@ -502,7 +491,7 @@ function FullReportView({ base }) {
   return (
     <>
       <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 20, flexWrap: "wrap" }}>
-        <Select ariaLabel="Report month" value={selected} onChange={setSelected} options={dates.map((d) => ({ value: d, label: fmtMonthLong(d) }))} />
+        <Select ariaLabel="Report month" value={selected} onChange={setSelected} options={dates.map((d) => ({ value: d, label: fmtMonth(d) }))} />
         {current?.source_url && (
           <a href={current.source_url} target="_blank" rel="noopener noreferrer" style={{ fontSize: 12, color: "var(--text-secondary)" }}>
             Open on PRNewswire ↗

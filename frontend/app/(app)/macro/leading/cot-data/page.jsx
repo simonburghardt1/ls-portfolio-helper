@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@/app/lib/api";
-import { signColor } from "@/app/lib/format";
+import { fmtDate, fmtPctPoints, fmtSigned, signColor } from "@/app/lib/format";
 import { heatColor } from "@/app/lib/heat";
 import { rangeFrom } from "@/app/lib/macro";
 import Page from "@/app/components/Page";
@@ -52,8 +52,7 @@ const NET_INFO =
 const INDEX_INFO =
   "Where the latest net % sits in its own 3-year range: 0 = most short, 100 = most long of the last 156 reports.";
 
-const fmtSignedPct = (v, dp = 1) => (v == null ? "—" : `${v > 0 ? "+" : ""}${v.toFixed(dp)}%`);
-const fmtPp = (v) => (v == null ? "—" : `${v > 0 ? "+" : ""}${v.toFixed(1)} pp`);
+const fmtPp = (v) => fmtSigned(v, 1, " pp");
 const fmtK = (v) => {
   if (v == null) return "—";
   return Math.abs(v) >= 1000 ? `${(v / 1000).toFixed(1)}K` : v.toLocaleString("en-US");
@@ -66,13 +65,7 @@ const fmtAxisCount = (v) => {
   return `${+v.toFixed(0)}`;
 };
 const fmtSignedK = (v) => (v == null ? "—" : `${v > 0 ? "+" : ""}${fmtK(v)}`);
-const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 /** "2026-11-03" → "3 Nov 2026" */
-const fmtDate = (d) => {
-  if (!d) return "";
-  const [y, m, day] = d.split("-");
-  return `${Number(day)} ${MONTHS[Number(m) - 1]} ${y}`;
-};
 
 export default function CotDataPage() {
   const [selected, setSelected] = useState("gold");
@@ -234,7 +227,7 @@ export default function CotDataPage() {
             titleExtra={
               <SeriesLegend
                 items={[
-                  { key: "net", label: "Net %", color: NET_COLOR, value: <span style={{ color: signColor(latest?.net_pct) }}>{fmtSignedPct(latest?.net_pct, 2)}</span> },
+                  { key: "net", label: "Net %", color: NET_COLOR, value: <span style={{ color: signColor(latest?.net_pct) }}>{fmtPctPoints(latest?.net_pct, 2)}</span> },
                   { key: "price", label: priceLoading && showPrice ? "Price (loading…)" : price?.ticker ? `Price ${price.ticker}` : "Price", color: PRICE_COLOR },
                 ]}
                 active={new Set(showPrice ? ["net", "price"] : ["net"])}
@@ -273,7 +266,7 @@ export default function CotDataPage() {
                 { key: "short_pos", label: "Short", numeric: true, format: fmtK },
                 { key: "net_pos", label: "Net", numeric: true, format: fmtSignedK, color: signColor },
                 { key: "open_interest", label: "Open interest", numeric: true, format: fmtK },
-                { key: "net_pct", label: "Net %", numeric: true, format: (v) => fmtSignedPct(v, 2), color: signColor },
+                { key: "net_pct", label: "Net %", numeric: true, format: (v) => fmtPctPoints(v, 2), color: signColor },
                 { key: "change", label: "1W change", numeric: true, format: fmtPp, color: signColor },
               ]}
             />
@@ -328,7 +321,7 @@ function NetBar({ value }) {
           />
         )}
       </div>
-      <span style={{ width: 56, textAlign: "right", fontFamily: "var(--font-family-mono)", fontVariantNumeric: "tabular-nums", color: signColor(value) }}>{fmtSignedPct(value)}</span>
+      <span style={{ width: 56, textAlign: "right", fontFamily: "var(--font-family-mono)", fontVariantNumeric: "tabular-nums", color: signColor(value) }}>{fmtPctPoints(value, 1)}</span>
     </div>
   );
 }

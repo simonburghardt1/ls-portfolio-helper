@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@/app/lib/api";
-import { fmtPct, signColor } from "@/app/lib/format";
+import { fmtMonth, fmtPct, signColor } from "@/app/lib/format";
 import { heatColor, heatCap } from "@/app/lib/heat";
 import { useElementWidth } from "@/app/lib/hooks";
 import Panel from "@/app/components/Panel";
@@ -19,8 +19,6 @@ import { useContextMenu } from "@/app/components/ContextMenu";
 // ── Constants ──────────────────────────────────────────────────────────────────
 
 const N = 18; // industries per report; ranks run 1 (best) to 18
-const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-const fmtMonth = (iso) => { const [y, m] = iso.split("-"); return `${MONTHS[Number(m) - 1]} ${y}`; };
 
 const COMPONENTS = [{ key: "pmi", label: "PMI" }, { key: "new_orders", label: "New Orders" }];
 const HORIZONS = [{ key: 1, label: "1M" }, { key: 3, label: "3M" }];

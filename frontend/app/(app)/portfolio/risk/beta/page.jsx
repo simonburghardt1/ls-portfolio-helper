@@ -13,6 +13,9 @@ import PortfolioPicker from "@/app/components/PortfolioPicker";
 import StateMessage from "@/app/components/StateMessage";
 import DataTable from "@/app/components/DataTable";
 import { usePortfolioSelectionStore } from "@/app/store/portfolioSelectionStore";
+import { fmtNum, fmtPct } from "@/app/lib/format";
+
+const fmtWeight = (v) => fmtPct(v, 1, { sign: false });
 
 const MONO = { fontFamily: "var(--font-family-mono)" };
 
@@ -28,16 +31,6 @@ const REMOVE_BTN_STYLE = {
   background: "transparent", border: "none", color: "var(--text-secondary)", cursor: "pointer",
   fontSize: 15, padding: "0 6px", lineHeight: 1,
 };
-
-function fmtPct(v) {
-  if (v == null || isNaN(v)) return "—";
-  return `${(v * 100).toFixed(1)}%`;
-}
-
-function fmtBeta(v) {
-  if (v == null || isNaN(v)) return "—";
-  return v.toFixed(2);
-}
 
 function summarize(rows) {
   const weight = rows.reduce((s, r) => s + r.weight, 0);
@@ -97,7 +90,7 @@ function EditableBetaTable({ rows, summary, loadingIds, onUpdateWeight, onTicker
     },
     {
       key: "weight", label: "Weight", align: "right",
-      render: (r) => r.__footer ? <span style={MONO}>{fmtPct(summary.weight)}</span> : (
+      render: (r) => r.__footer ? <span style={MONO}>{fmtWeight(summary.weight)}</span> : (
         <input
           type="number"
           step="0.1"
@@ -107,11 +100,11 @@ function EditableBetaTable({ rows, summary, loadingIds, onUpdateWeight, onTicker
         />
       ),
     },
-    { key: "beta", label: "Beta", numeric: true, format: (v, r) => (r.__footer ? "" : loadingIds.has(r.id) ? "…" : fmtBeta(v)) },
+    { key: "beta", label: "Beta", numeric: true, format: (v, r) => (r.__footer ? "" : loadingIds.has(r.id) ? "…" : fmtNum(v)) },
     {
       key: "weighted", label: "Weighted", numeric: true,
       value: (r) => (r.__footer ? summary.weighted_beta : r.beta == null ? null : r.weight * r.beta),
-      format: (v) => fmtBeta(v),
+      format: (v) => fmtNum(v),
     },
     {
       key: "remove", label: "", align: "center", width: 28,
@@ -251,10 +244,10 @@ export default function PortfolioBetaPage() {
       {data && (
         <>
           <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))", gap: "var(--space-3)", marginBottom: "var(--space-5)" }}>
-            <KpiCard label="Portfolio beta" formatted={fmtBeta(portfolioBeta)} />
-            <KpiCard label="Net weight" formatted={fmtPct(netWeight)} />
-            <KpiCard label="Long beta" formatted={fmtBeta(longSummary.weighted_beta)} caption={`${fmtPct(longSummary.weight)} gross`} />
-            <KpiCard label="Short beta" formatted={fmtBeta(shortSummary.weighted_beta)} caption={`${fmtPct(shortSummary.weight)} gross`} />
+            <KpiCard label="Portfolio beta" formatted={fmtNum(portfolioBeta)} />
+            <KpiCard label="Net weight" formatted={fmtWeight(netWeight)} />
+            <KpiCard label="Long beta" formatted={fmtNum(longSummary.weighted_beta)} caption={`${fmtWeight(longSummary.weight)} gross`} />
+            <KpiCard label="Short beta" formatted={fmtNum(shortSummary.weighted_beta)} caption={`${fmtWeight(shortSummary.weight)} gross`} />
           </div>
 
           <div style={{ display: "flex", gap: "var(--space-2)", marginBottom: "var(--space-5)", flexWrap: "wrap", alignItems: "center" }}>

@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@/app/lib/api";
-import { fmtPct, signColor } from "@/app/lib/format";
+import { MONTHS, MONTHS_LONG, fmtPct, signColor } from "@/app/lib/format";
 import { heatColor, heatCap as computeHeatCap } from "@/app/lib/heat";
 import { useElementWidth } from "@/app/lib/hooks";
 import Page from "@/app/components/Page";
@@ -24,8 +24,6 @@ const WEEKS = 52;
 const DAYS = 366;
 const FREQS = [{ key: "weekly", label: "Weekly" }, { key: "daily", label: "Daily" }];
 const MAX_COMPARE = 6;
-const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-const MONTHS_LONG = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 
 // US presidential cycle: same year % 4 rule as backend/app/services/seasonality.py
 const PHASE_OF = (year) => ({ 0: "election", 1: "post_election", 2: "midterm", 3: "pre_election" })[year % 4];
@@ -45,7 +43,6 @@ const COMPARE_COLORS = ["#10b981", "#ec4899", "#a78bfa", "#06b6d4", "#84cc16", "
 // ── Helpers ────────────────────────────────────────────────────────────────────
 
 const pct = (v, dp = 1) => fmtPct(v, dp);
-const pctColor = signColor;
 
 const mean = (xs) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null);
 
@@ -283,9 +280,9 @@ function KpiStrip({ model, thisYear, thisMonth }) {
 
   return (
     <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: "var(--space-3)", marginBottom: "var(--space-5)" }}>
-      <KpiCard label={MONTHS_LONG[thisMonth]} formatted={pct(m.avg)} valueColor={pctColor(m.avg)} caption={upOf(m)} />
-      <KpiCard label="Next 4 weeks" formatted={f ? pct(f.avg) : "—"} valueColor={pctColor(f?.avg)} caption={f ? upOf(f) : "Year end"} />
-      <KpiCard label={`${thisYear} YTD`} formatted={pct(cur)} valueColor={pctColor(cur)} caption={`Seasonal avg ${pct(seasonalAtNow)}`} />
+      <KpiCard label={MONTHS_LONG[thisMonth]} formatted={pct(m.avg)} valueColor={signColor(m.avg)} caption={upOf(m)} />
+      <KpiCard label="Next 4 weeks" formatted={f ? pct(f.avg) : "—"} valueColor={signColor(f?.avg)} caption={f ? upOf(f) : "Year end"} />
+      <KpiCard label={`${thisYear} YTD`} formatted={pct(cur)} valueColor={signColor(cur)} caption={`Seasonal avg ${pct(seasonalAtNow)}`} />
       <KpiCard
         label="Best / worst month"
         formatted={`${model.best ? MONTHS[model.best.m] : "—"} / ${model.worst ? MONTHS[model.worst.m] : "—"}`}
@@ -430,7 +427,7 @@ function TipRow({ color, label, value, dp = 1 }) {
         <span style={{ width: 8, height: 8, borderRadius: "50%", background: color }} />
         {label}
       </span>
-      <span style={{ fontFamily: "var(--font-family-mono)", color: pctColor(value) }}>{pct(value, dp)}</span>
+      <span style={{ fontFamily: "var(--font-family-mono)", color: signColor(value) }}>{pct(value, dp)}</span>
     </div>
   );
 }
@@ -497,7 +494,7 @@ function MonthlyProfile({ model, thisMonth }) {
               title={`${MONTHS_LONG[m]}: avg ${pct(s.avg, 2)}, up ${s.up} of ${s.n} years`}
               style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 6, padding: "6px 4px" }}
             >
-              <span style={{ fontFamily: "var(--font-family-mono)", fontSize: 12, color: pctColor(s.avg) }}>{pct(s.avg)}</span>
+              <span style={{ fontFamily: "var(--font-family-mono)", fontSize: 12, color: signColor(s.avg) }}>{pct(s.avg)}</span>
               <div style={{ position: "relative", width: "100%", height: posH + negH + 1 }}>
                 <div style={{ position: "absolute", left: 0, right: 0, top: posH, height: 1, background: "var(--border)" }} />
                 <div style={{
@@ -543,7 +540,7 @@ function Heatmap({ model, thisYear, thisMonth, compare, colorOf, onToggleYear })
       color: (v, r) => (isPctUp(r) ? "var(--text-secondary)" : "var(--text-primary)"),
       cellStyle: (v, r) => (isPctUp(r) ? {} : heat(v)),
     })),
-    { key: "total", label: "Year", numeric: true, divider: true, format: (v) => (v == null ? "" : pct(v)), color: (v) => pctColor(v) },
+    { key: "total", label: "Year", numeric: true, divider: true, format: (v) => (v == null ? "" : pct(v)), color: (v) => signColor(v) },
   ];
 
   const footerRows = [

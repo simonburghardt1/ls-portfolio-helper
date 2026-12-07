@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/app/lib/api";
-import { fmtPct } from "@/app/lib/format";
+import { fmtDay, fmtPct } from "@/app/lib/format";
 import { BasketOptions } from "@/app/lib/baskets";
 import { heatColor, heatCap as computeHeatCap } from "@/app/lib/heat";
 import Page from "@/app/components/Page";
@@ -61,8 +61,6 @@ const INFO_COMMON =
   " Ranked best (1) to worst per period, close to close on US trading days (weeks: Friday close to Friday close); " +
   "the running day or week (live) shows its return so far. Select entries above the table to follow them across the periods.";
 
-const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-const fmtDay = (iso) => { const [, m, d] = iso.split("-"); return `${MONTHS[Number(m) - 1]} ${Number(d)}`; };
 
 export default function PerformanceRankingsPage() {
   const [tab, setTab] = useState("cross_asset");

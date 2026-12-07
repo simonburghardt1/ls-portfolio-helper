@@ -19,7 +19,7 @@ import DistributionHistogram from "@/app/components/DistributionHistogram";
 import DistributionStats from "@/app/components/DistributionStats";
 import { authFetch } from "@/app/lib/api";
 import { heatColor } from "@/app/lib/heat";
-import { fmtMonth } from "@/app/lib/macro";
+import { fmtMonth, fmtPctPoints } from "@/app/lib/format";
 
 const API = "http://localhost:8000";
 
@@ -55,10 +55,6 @@ function momColor(v) {
 }
 
 /** "+0.30%" — values here are already in percent. */
-function fmtP(v) {
-  return v == null ? "—" : `${v >= 0 ? "+" : ""}${v.toFixed(2)}%`;
-}
-
 // ── Recharts pieces ───────────────────────────────────────────────────────────
 
 const TIP_STYLE = { background: "var(--bg-elevated)", border: "1px solid var(--border)", padding: "8px 12px", fontSize: 12 };
@@ -69,10 +65,10 @@ function BarTooltip({ active, payload, label }) {
   if (!active || !payload?.length) return null;
   return (
     <div style={TIP_STYLE}>
-      <div style={{ color: "var(--text-secondary)", marginBottom: 4 }}>{label}</div>
+      <div style={{ color: "var(--text-secondary)", marginBottom: 4 }}>{fmtMonth(label)}</div>
       {payload.map((p) => (
         <div key={p.dataKey} style={{ color: "var(--text-primary)" }}>
-          {p.name}: <strong style={{ fontFamily: "var(--font-family-mono)" }}>{fmtP(p.value)}</strong>
+          {p.name}: <strong style={{ fontFamily: "var(--font-family-mono)" }}>{fmtPctPoints(p.value)}</strong>
         </div>
       ))}
     </div>
@@ -84,7 +80,7 @@ function TimeBars({ data, dataKey, name, colorOf, target }) {
     <ResponsiveContainer width="100%" height={260}>
       <BarChart data={data} margin={{ left: -10, right: 4, top: 0, bottom: 0 }} barCategoryGap="20%">
         <CartesianGrid strokeDasharray="3 3" stroke={GRID} />
-        <XAxis dataKey="date" tick={AXIS_TICK} tickLine={false} interval={Math.max(0, Math.floor(data.length / 8))} />
+        <XAxis dataKey="date" tick={AXIS_TICK} tickLine={false} tickFormatter={fmtMonth} interval={Math.max(0, Math.floor(data.length / 8))} />
         <YAxis tick={AXIS_TICK} tickLine={false} tickFormatter={(v) => v.toFixed(1) + "%"} />
         <Tooltip content={<BarTooltip />} cursor={{ fill: "var(--hover-fill)" }} />
         <ReferenceLine y={0} stroke="var(--border)" />
@@ -137,8 +133,8 @@ function OverviewTab({ series }) {
           const s = series[sid];
           return {
             key: sid, label: s.label, color: s.color,
-            value: `${fmtP(s.yoy.at(-1))} YoY`,
-            caption: `${fmtP(s.mom.at(-1))} MoM · ${fmtMonth(s.dates.at(-1))}`,
+            value: `${fmtPctPoints(s.yoy.at(-1))} YoY`,
+            caption: `${fmtPctPoints(s.mom.at(-1))} MoM · ${fmtMonth(s.dates.at(-1))}`,
           };
         })}
         active={new Set([selectedSid])}
@@ -173,10 +169,10 @@ function OverviewTab({ series }) {
             format={(v) => `${v.toFixed(1)}%`}
             pivot={dist === "mom" ? TARGET_MOM : TARGET_YOY}
             colors={{ below: BELOW, above: ABOVE }}
-            marker={latest != null ? { value: latest, label: `${fmtMonth(sel.dates?.at(-1))} ${fmtP(latest)}` } : undefined}
+            marker={latest != null ? { value: latest, label: `${fmtMonth(sel.dates?.at(-1))} ${fmtPctPoints(latest)}` } : undefined}
             height={360}
           />
-          <DistributionStats values={distValues} dates={span.months} format={fmtP} periodLabel="month" />
+          <DistributionStats values={distValues} dates={span.months} format={(v) => fmtPctPoints(v)} periodLabel="month" />
         </div>
       </Panel>
     </>
@@ -244,7 +240,7 @@ function ComponentsTab({ components }) {
       format: (v) => (v != null ? v.toFixed(1) : "—"),
       cellStyle: (_, r) => ({ background: heatColor(r.mom.at(i - 5) - TARGET_MOM, 1, "diverging") }),
     })),
-    { key: "latest_yoy", label: "YoY", numeric: true, format: fmtP, color: yoyColor },
+    { key: "latest_yoy", label: "YoY", numeric: true, format: (v) => fmtPctPoints(v), color: yoyColor },
   ];
 
   return (
@@ -288,7 +284,7 @@ function InsightList({ title, items, valueKey, colorOf, empty, labelOf }) {
             <div style={{ fontSize: 12.5, color: "var(--text-primary)" }}>{e.label}</div>
             {e.parent && <div style={{ fontSize: 11, color: "var(--text-disabled)" }}>{labelOf(e.parent)}</div>}
           </div>
-          <span style={{ fontFamily: "var(--font-family-mono)", fontSize: 12.5, color: colorOf(e[valueKey]) }}>{fmtP(e[valueKey])}</span>
+          <span style={{ fontFamily: "var(--font-family-mono)", fontSize: 12.5, color: colorOf(e[valueKey]) }}>{fmtPctPoints(e[valueKey])}</span>
         </div>
       ))}
     </Panel>

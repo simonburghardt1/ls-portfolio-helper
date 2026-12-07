@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { authFetch } from "@/app/lib/api";
-import { signColor } from "@/app/lib/format";
+import { fmtNum, signColor } from "@/app/lib/format";
 import Panel from "@/app/components/Panel";
 import KpiCard from "@/app/components/KpiCard";
 import Button from "@/app/components/Button";
@@ -14,7 +14,6 @@ import {
   API, MONO, CellInput, EditActions, SideTag, fmtDate, fmtPctPoints, fmtPrice, fmtUsd, lookupTicker, tradingDays, useRowEditor,
 } from "./shared";
 
-const num = (v, d = 2) => (v == null || Number.isNaN(v) ? "—" : Number(v).toFixed(d));
 
 export default function RealizedPnlTab() {
   const [trades, setTrades] = useState([]);
@@ -175,15 +174,15 @@ export default function RealizedPnlTab() {
       {stats && (
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))", gap: "var(--space-3)", marginBottom: "var(--space-5)" }}>
           <KpiCard label="Trades" formatted={String(stats.total ?? 0)} caption={`${stats.wins ?? 0} won · ${stats.losses ?? 0} lost`} />
-          <KpiCard label="Win rate" formatted={`${num(stats.win_rate, 1)}%`} caption={`Loss rate ${num(stats.loss_rate, 1)}%`} />
+          <KpiCard label="Win rate" formatted={`${fmtNum(stats.win_rate, 1)}%`} caption={`Loss rate ${fmtNum(stats.loss_rate, 1)}%`} />
           <KpiCard
             label="Total PnL"
             formatted={fmtUsd(stats.total_dollars, { sign: true })}
             valueColor={signColor(stats.total_dollars)}
             caption={`Won ${fmtUsd(Math.abs(stats.win_dollars || 0))} · lost ${fmtUsd(Math.abs(stats.loss_dollars || 0))}`}
           />
-          <KpiCard label="R score" formatted={num(stats.r_score)} valueColor={signColor(stats.r_score)} caption="Total won / total lost" />
-          <KpiCard label="Kelly" formatted={`${num(stats.full_kelly)}%`} caption={`Bet Kelly ${num(stats.bet_kelly)}%`} />
+          <KpiCard label="R score" formatted={fmtNum(stats.r_score)} valueColor={signColor(stats.r_score)} caption="Total won / total lost" />
+          <KpiCard label="Kelly" formatted={`${fmtNum(stats.full_kelly)}%`} caption={`Bet Kelly ${fmtNum(stats.bet_kelly)}%`} />
         </div>
       )}
 
