@@ -664,6 +664,23 @@ def _hbm_series_with_prices(db: Session) -> dict:
     return {"dates": dates, "index_level": [series["index_level"][i] for i in idx], "ticker_prices": prices}
 
 
+def list_basket_options(db: Session, user_id: int) -> list[dict]:
+    """The Baskets a user can pick in a dropdown (theirs, system ones, ISM proxies and High Beta
+    Momentum once it's built): id, name, owner and group only — no prices, so it costs one
+    query instead of list_baskets' live returns and regime work."""
+    from sqlalchemy import select
+    from app.models.high_beta_momentum import HbmIndexLevel
+
+    rows = [
+        {"id": b.id, "name": b.name, "user_id": b.user_id, "basket_group": b.basket_group}
+        for b in basket_repo.list_baskets(db, user_id=user_id)
+    ]
+    hbm_built = db.execute(select(HbmIndexLevel.date).limit(1)).first() is not None
+    if hbm_built:
+        rows.insert(0, {"id": HBM_SYNTHETIC_ID, "name": "High Beta Momentum", "user_id": None, "basket_group": None})
+    return rows
+
+
 def list_baskets(db: Session, user_id: int) -> list[dict]:
     """Baskets enriched with a live-reconstructed YTD change and 1D change (see _reconstruct_series),
     with the legacy High Beta Momentum basket prepended as a synthetic entry (Story 1.4)."""

@@ -54,7 +54,7 @@ export default function CorrelationPage() {
   const [priceRange, setPriceRange] = useState("1y");
   const [priceMode, setPriceMode] = useState("prices");
 
-  const { data: baskets } = useQuery({ queryKey: ["baskets"], queryFn: () => api.get("/api/baskets") });
+  const { data: baskets } = useQuery({ queryKey: ["baskets", "options"], queryFn: () => api.get("/api/baskets/options") });
 
   const { data: corr, isLoading, isError } = useQuery({
     ...correlationQuery(assetA, assetB),

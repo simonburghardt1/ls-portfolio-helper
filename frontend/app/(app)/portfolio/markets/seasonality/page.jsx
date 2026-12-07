@@ -94,7 +94,7 @@ export default function SeasonalityPage() {
     setCompare([]);
   }
 
-  const { data: baskets } = useQuery({ queryKey: ["baskets"], queryFn: () => api.get("/api/baskets") });
+  const { data: baskets } = useQuery({ queryKey: ["baskets", "options"], queryFn: () => api.get("/api/baskets/options") });
   const { data, isLoading, isError } = useQuery({
     queryKey: ["seasonality", asset.type, asset.id, freq],
     queryFn: () => api.get(`/api/seasonality?asset_type=${asset.type}&asset_id=${encodeURIComponent(asset.id)}&freq=${freq}`),

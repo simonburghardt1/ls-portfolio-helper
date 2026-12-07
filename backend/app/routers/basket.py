@@ -105,6 +105,16 @@ def list_baskets(
     return basket_service.list_baskets(db, user_id=current_user.id)
 
 
+@router.get("/options")
+def list_basket_options(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Light list for Basket dropdowns (id, name, user_id, basket_group). Declared before
+    /{basket_id} so "options" is never parsed as a basket_id."""
+    return basket_service.list_basket_options(db, user_id=current_user.id)
+
+
 @router.get("/regime/status")
 def basket_regime_status(db: Session = Depends(get_db)):
     """Latest date, earliest date, and row count across all Baskets' persisted regime rows

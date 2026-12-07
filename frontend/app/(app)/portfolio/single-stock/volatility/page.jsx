@@ -34,7 +34,7 @@ export default function VolatilityPage() {
   const [freq, setFreq] = useState(DEFAULT_FREQ);
   const f = FREQS.find((x) => x.key === freq);
 
-  const { data: baskets } = useQuery({ queryKey: ["baskets"], queryFn: () => api.get("/api/baskets") });
+  const { data: baskets } = useQuery({ queryKey: ["baskets", "options"], queryFn: () => api.get("/api/baskets/options") });
   const ready = Boolean(asset.id);
 
   const dist = useQuery({

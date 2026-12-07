@@ -14,7 +14,7 @@ import StateMessage from "@/app/components/StateMessage";
 export default function BetaPage() {
   const { asset, benchmark, setAsset, setBenchmark } = useStockSelection();
 
-  const { data: baskets } = useQuery({ queryKey: ["baskets"], queryFn: () => api.get("/api/baskets") });
+  const { data: baskets } = useQuery({ queryKey: ["baskets", "options"], queryFn: () => api.get("/api/baskets/options") });
 
   const { data: beta, isLoading, isError } = useQuery({
     ...betaQuery(asset, benchmark),

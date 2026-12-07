@@ -229,7 +229,7 @@ function TableEditor({ initial, onCancel, onSaved }) {
   const [ticker, setTicker] = useState("");
   const [error, setError] = useState(null);
   const [saving, setSaving] = useState(false);
-  const { data: baskets } = useQuery({ queryKey: ["baskets"], queryFn: () => api.get("/api/baskets") });
+  const { data: baskets } = useQuery({ queryKey: ["baskets", "options"], queryFn: () => api.get("/api/baskets/options") });
 
   function add(entry) {
     setItems((prev) => (prev.some((i) => i.type === entry.type && i.id === entry.id) ? prev : [...prev, entry]));
