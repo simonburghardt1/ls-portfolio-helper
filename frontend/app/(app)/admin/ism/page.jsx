@@ -1,177 +1,164 @@
 "use client";
 
-import { useState } from "react";
-import PageHeader from "@/app/components/PageHeader";
+import { Suspense, useState } from "react";
+import { useSearchParams } from "next/navigation";
+import { useQueryClient } from "@tanstack/react-query";
 import Page from "@/app/components/Page";
-import { API, authFetch } from "@/app/lib/api";
+import PageHeader from "@/app/components/PageHeader";
+import Panel from "@/app/components/Panel";
+import Tabs from "@/app/components/Tabs";
+import Button from "@/app/components/Button";
+import DataTable from "@/app/components/DataTable";
+import { api } from "@/app/lib/api";
 import { fmtMonth } from "@/app/lib/format";
 
-export default function IsmAdminPage() {
-  const [text, setText] = useState("");
-  const [loading, setLoading] = useState(false);
-  const [results, setResults] = useState(null);
-  const [fetchLoading, setFetchLoading] = useState(false);
-  const [fetchStatus, setFetchStatus] = useState(null);
+const KINDS = {
+  manufacturing: {
+    label: "Manufacturing",
+    search: 'site:prnewswire.com "ism manufacturing pmi report"',
+    example: "https://www.prnewswire.com/news-releases/manufacturing-pmi-at-52-4-february-2026-ism-manufacturing-pmi-report-302699883.html",
+  },
+  services: {
+    label: "Services",
+    search: 'site:prnewswire.com "ism services pmi report"',
+    example: "https://www.prnewswire.com/news-releases/services-pmi-at-54-june-2026-ism-services-pmi-report-302817275.html",
+  },
+};
 
-  async function handleFetchLatest() {
-    setFetchLoading(true);
-    setFetchStatus(null);
-    try {
-      const res = await authFetch(`${API}/api/ism/manufacturing/fetch-latest`, { method: "POST" });
-      const data = await res.json();
-      if (data.status === "ok") {
-        setFetchStatus({ ok: true, message: `${data.message} (${data.components_found} components)` });
-      } else {
-        setFetchStatus({ ok: false, message: data.message || "Unknown error." });
-      }
-    } catch (e) {
-      setFetchStatus({ ok: false, message: e.message });
-    } finally {
-      setFetchLoading(false);
-    }
-  }
+const TEXTAREA_STYLE = {
+  width: "100%", height: 180, boxSizing: "border-box", resize: "vertical", padding: 10,
+  background: "var(--bg-base)", border: "1px solid var(--border)", borderRadius: "var(--radius-none)",
+  color: "var(--text-primary)", fontFamily: "var(--font-family-mono)", fontSize: 12,
+};
 
-  async function handleImport() {
-    const urls = text
-      .split("\n")
-      .map((u) => u.trim())
-      .filter((u) => u.startsWith("http"));
+// ?kind=services opens the Services tab (the ISM Services page links here that way).
+// useSearchParams needs a Suspense boundary in the App Router.
+export default function IsmImportPage() {
+  return <Suspense><IsmImportTabs /></Suspense>;
+}
 
-    if (!urls.length) return;
-    setLoading(true);
-    setResults(null);
-
-    try {
-      const res = await authFetch(`${API}/api/ism/manufacturing/load-urls`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ urls }),
-      });
-      const data = await res.json();
-      setResults(data);
-    } catch (e) {
-      setResults({ error: e.message });
-    } finally {
-      setLoading(false);
-    }
-  }
-
+function IsmImportTabs() {
+  const initial = useSearchParams().get("kind");
+  const [kind, setKind] = useState(KINDS[initial] ? initial : "manufacturing");
   return (
     <Page>
-      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 6 }}>
-        <PageHeader title="ISM Manufacturing — Data Import" style={{ marginBottom: 0 }} />
-        <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
-          {fetchStatus && (
-            <span style={{ fontSize: 13, color: fetchStatus.ok ? "#4ade80" : "#f87171" }}>
-              {fetchStatus.message}
-            </span>
-          )}
-          <button
-            onClick={handleFetchLatest}
-            disabled={fetchLoading}
-            style={{
-              background: fetchLoading ? "#1e3a5f" : "#0f3460", color: "#93c5fd",
-              border: "1px solid #1e3a5f", borderRadius: 8, padding: "8px 16px",
-              cursor: fetchLoading ? "not-allowed" : "pointer", fontWeight: 600, fontSize: 13,
-            }}
-          >
-            {fetchLoading ? "Fetching…" : "Fetch Latest"}
-          </button>
-        </div>
-      </div>
-      <p style={{ color: "#9ca3af", fontSize: 14, marginBottom: 24 }}>
-        Paste PRNewswire URLs (one per line). Find them by searching Google for:<br />
-        <code style={{ background: "var(--bg-surface)", border: "1px solid var(--border)", padding: "4px 8px", borderRadius: 6, color: "#93c5fd", display: "inline-block", marginTop: 6 }}>
-          {`site:prnewswire.com "ism manufacturing pmi report"`}
-        </code>
-      </p>
-
-      <textarea
-        value={text}
-        onChange={(e) => setText(e.target.value)}
-        placeholder={"https://www.prnewswire.com/news-releases/manufacturing-pmi-at-52-4-february-2026-ism-manufacturing-pmi-report-302699883.html\nhttps://www.prnewswire.com/news-releases/..."}
-        style={{
-          width: "100%", height: 220, background: "var(--bg-surface)", border: "1px solid var(--border)",
-          borderRadius: "var(--radius-none)", padding: 14, color: "#e5e7eb", fontSize: 12,
-          fontFamily: "monospace", resize: "vertical", boxSizing: "border-box",
-        }}
+      <PageHeader title="ISM Data Import" subtitle="Load ISM reports from PRNewswire, the latest one or a list of URLs." />
+      <Tabs
+        tabs={Object.entries(KINDS).map(([key, k]) => ({ key, label: k.label }))}
+        active={kind}
+        onChange={setKind}
       />
-
-      <div style={{ display: "flex", alignItems: "center", gap: 16, marginTop: 14 }}>
-        <button
-          onClick={handleImport}
-          disabled={loading || !text.trim()}
-          style={{
-            background: loading ? "#1e3a5f" : "#2563eb", color: "white",
-            border: "none", borderRadius: 10, padding: "10px 20px",
-            cursor: loading ? "not-allowed" : "pointer", fontWeight: 600, fontSize: 14,
-          }}
-        >
-          {loading ? "Importing…" : "Import URLs"}
-        </button>
-        {text.trim() && (
-          <span style={{ color: "#6b7280", fontSize: 13 }}>
-            {text.split("\n").filter((l) => l.trim().startsWith("http")).length} URLs detected
-          </span>
-        )}
-      </div>
-
-      {results && !results.error && (
-        <div style={{ marginTop: 24 }}>
-          <div style={{
-            background: "var(--bg-surface)", border: "1px solid var(--border)", borderRadius: "var(--radius-none)",
-            padding: "14px 18px", marginBottom: 16, display: "flex", gap: 24,
-          }}>
-            <Stat label="Saved" value={results.saved} color="#4ade80" />
-            <Stat label="Failed" value={results.total - results.saved} color={results.total - results.saved > 0 ? "#f87171" : "#6b7280"} />
-            <Stat label="Total" value={results.total} color="#e5e7eb" />
-          </div>
-
-          <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-            {results.results?.map((r, i) => (
-              <div key={i} style={{
-                background: "var(--bg-surface)", border: `1px solid ${r.status === "ok" ? "rgba(52,211,153,0.3)" : "rgba(242,88,92,0.3)"}`,
-                borderRadius: "var(--radius-none)", padding: "10px 14px",
-              }}>
-                <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: r.status === "ok" ? 6 : 0 }}>
-                  <span style={{ color: r.status === "ok" ? "#4ade80" : "#f87171", fontSize: 12, fontWeight: 700 }}>
-                    {r.status === "ok" ? "✓" : "✗"}
-                  </span>
-                  <span style={{ color: "#6b7280", fontSize: 11, fontFamily: "monospace", flex: 1, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                    {r.url}
-                  </span>
-                  {r.date && <span style={{ color: "#93c5fd", fontSize: 12, flexShrink: 0 }}>{fmtMonth(r.date)}</span>}
-                </div>
-                {r.status === "ok" && r.components && (
-                  <div style={{ display: "flex", gap: 8, flexWrap: "wrap", paddingLeft: 20 }}>
-                    {Object.entries(r.components).map(([k, v]) => (
-                      <span key={k} style={{ fontSize: 11, color: "#9ca3af", background: "#111827", padding: "2px 6px", borderRadius: 4 }}>
-                        {k.replace(/_/g, " ")}: <span style={{ color: "#e5e7eb" }}>{v}</span>
-                      </span>
-                    ))}
-                  </div>
-                )}
-                {r.reason && <div style={{ color: "#f87171", fontSize: 11, paddingLeft: 20 }}>{r.reason}</div>}
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
-
-      {results?.error && (
-        <div style={{ marginTop: 16, color: "#f87171", background: "#1a0a0a", border: "1px solid rgba(242,88,92,0.3)", borderRadius: 8, padding: 12 }}>
-          Error: {results.error}
-        </div>
-      )}
+      {/* keyed by kind: each tab starts with its own empty form and results */}
+      <IsmImport key={kind} kind={kind} />
     </Page>
   );
 }
 
-function Stat({ label, value, color }) {
+function IsmImport({ kind }) {
+  const cfg = KINDS[kind];
+  const queryClient = useQueryClient();
+  const [latest, setLatest] = useState(null);   // { ok, text }
+  const [fetching, setFetching] = useState(false);
+  const [text, setText] = useState("");
+  const [importing, setImporting] = useState(false);
+  const [results, setResults] = useState(null); // load-urls response or { error }
+
+  const urls = text.split("\n").map((u) => u.trim()).filter((u) => u.startsWith("http"));
+  const refreshIsmPages = () => queryClient.invalidateQueries({ queryKey: ["ism", kind] });
+
+  async function fetchLatest() {
+    setFetching(true);
+    setLatest(null);
+    try {
+      const d = await api.post(`/api/ism/${kind}/fetch-latest`);
+      setLatest(d.status === "ok"
+        ? { ok: true, text: `${d.message} (${d.components_found} components)` }
+        : { ok: false, text: d.message || "Unknown error." });
+      if (d.status === "ok") refreshIsmPages();
+    } catch (e) {
+      setLatest({ ok: false, text: e.message });
+    } finally {
+      setFetching(false);
+    }
+  }
+
+  async function importUrls() {
+    setImporting(true);
+    setResults(null);
+    try {
+      setResults(await api.post(`/api/ism/${kind}/load-urls`, { urls }));
+      refreshIsmPages();
+    } catch (e) {
+      setResults({ error: e.message });
+    } finally {
+      setImporting(false);
+    }
+  }
+
   return (
-    <div>
-      <div style={{ fontSize: 11, color: "#6b7280", marginBottom: 2 }}>{label}</div>
-      <div style={{ fontSize: 24, fontWeight: 700, color }}>{value}</div>
-    </div>
+    <>
+      <Panel title="Latest report">
+        <div style={{ display: "flex", alignItems: "center", gap: "var(--space-3)", flexWrap: "wrap" }}>
+          <Button size="sm" variant="primary" disabled={fetching} onClick={fetchLatest}>
+            {fetching ? "Fetching…" : "Fetch latest"}
+          </Button>
+          {latest && <span style={{ fontSize: 13, color: latest.ok ? "var(--positive)" : "var(--negative)" }}>{latest.text}</span>}
+        </div>
+      </Panel>
+
+      <Panel title="Import from URLs">
+        <div style={{ fontSize: 13, color: "var(--text-secondary)", marginBottom: "var(--space-2)" }}>
+          PRNewswire URLs, one per line. Google search:{" "}
+          <code style={{ fontFamily: "var(--font-family-mono)", color: "var(--text-primary)" }}>{cfg.search}</code>
+        </div>
+        <textarea
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+          placeholder={`${cfg.example}\nhttps://www.prnewswire.com/news-releases/...`}
+          spellCheck={false}
+          style={TEXTAREA_STYLE}
+        />
+        <div style={{ display: "flex", alignItems: "center", gap: "var(--space-3)", marginTop: "var(--space-2)" }}>
+          <Button size="sm" variant="primary" disabled={importing || !urls.length} onClick={importUrls}>
+            {importing ? "Importing…" : "Import"}
+          </Button>
+          <span style={{ fontSize: 13, color: "var(--text-secondary)" }}>
+            {urls.length} URL{urls.length === 1 ? "" : "s"} detected
+          </span>
+        </div>
+      </Panel>
+
+      {results?.error && <div style={{ color: "var(--negative)", marginBottom: "var(--space-4)" }}>{results.error}</div>}
+      {results && !results.error && (
+        <Panel
+          flush
+          title="Results"
+          titleExtra={<span style={{ fontSize: 13, color: "var(--text-secondary)" }}>{results.saved} of {results.total} saved</span>}
+        >
+          <DataTable
+            inset
+            rowKey="url"
+            rows={results.results ?? []}
+            columns={[
+              {
+                key: "status", label: "", width: 30,
+                render: (r) => <span style={{ color: r.status === "ok" ? "var(--positive)" : "var(--negative)", fontWeight: 700 }}>{r.status === "ok" ? "✓" : "✗"}</span>,
+              },
+              { key: "date", label: "Month", width: 100, format: (v) => (v ? fmtMonth(v) : "—") },
+              {
+                key: "url", label: "URL",
+                render: (r) => <span style={{ fontFamily: "var(--font-family-mono)", fontSize: 11, color: "var(--text-secondary)", wordBreak: "break-all", whiteSpace: "normal" }}>{r.url}</span>,
+              },
+              {
+                key: "details", label: "Details",
+                render: (r) => r.status === "ok"
+                  ? <span style={{ color: "var(--text-secondary)" }}>{Object.keys(r.components ?? {}).length} components</span>
+                  : <span style={{ color: "var(--negative)", whiteSpace: "normal" }}>{r.reason}</span>,
+              },
+            ]}
+          />
+        </Panel>
+      )}
+    </>
   );
 }

@@ -1,71 +1,62 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-import PageHeader from "@/app/components/PageHeader";
+import { useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import Page from "@/app/components/Page";
-import { API, authFetch } from "@/app/lib/api";
+import PageHeader from "@/app/components/PageHeader";
+import Panel from "@/app/components/Panel";
+import Button from "@/app/components/Button";
+import StateMessage from "@/app/components/StateMessage";
+import { api } from "@/app/lib/api";
+import { fmtDate } from "@/app/lib/format";
 
+const STATUS_KEY = ["hbm-status"];
 
 export default function HighBetaMomentumAdminPage() {
-  const [status, setStatus]   = useState(null);
-  const [building, setBuilding] = useState(false);
-  const [refreshing, setRefreshing] = useState(false);
-  const [message, setMessage] = useState(null);
-  const pollRef = useRef(null);
+  const queryClient = useQueryClient();
+  const statusQ = useQuery({
+    queryKey: STATUS_KEY,
+    queryFn: () => api.get("/api/high-beta-momentum/status"),
+    refetchInterval: (q) => (q.state.data?.running ? 5000 : false), // poll only while a build runs
+  });
+  const status = statusQ.data;
+  const [busy, setBusy] = useState(null);       // "build" | "refresh" | null
+  const [message, setMessage] = useState(null); // { ok, text }
 
-  function loadStatus() {
-    return authFetch(`${API}/api/high-beta-momentum/status`)
-      .then((r) => r.json())
-      .then((d) => {
-        setStatus(d);
-        setBuilding(d.running);
-        return d;
-      })
-      .catch(() => {});
-  }
-
-  useEffect(() => {
-    loadStatus();
-    return () => clearInterval(pollRef.current);
-  }, []);
-
-  function startPolling() {
-    clearInterval(pollRef.current);
-    pollRef.current = setInterval(async () => {
-      const d = await loadStatus();
-      if (d && !d.running) clearInterval(pollRef.current);
-    }, 5000);
-  }
-
-  async function handleBuild() {
+  async function build() {
+    setBusy("build");
     setMessage(null);
     try {
-      const res = await authFetch(`${API}/api/high-beta-momentum/build`, { method: "POST" });
-      if (res.status === 409) {
-        setMessage({ ok: false, text: "A build is already running." });
-        return;
-      }
-      setBuilding(true);
-      startPolling();
+      await api.post("/api/high-beta-momentum/build");
+      setMessage({ ok: true, text: "Build started." });
     } catch (e) {
-      setMessage({ ok: false, text: e.message });
+      setMessage({ ok: false, text: e.status === 409 ? "A build is already running." : e.message });
+    } finally {
+      setBusy(null);
+      queryClient.invalidateQueries({ queryKey: STATUS_KEY });
     }
   }
 
-  async function handleRefresh() {
-    setRefreshing(true);
+  async function refresh() {
+    setBusy("refresh");
     setMessage(null);
     try {
-      const res = await authFetch(`${API}/api/high-beta-momentum/refresh`, { method: "POST" });
-      const data = await res.json();
-      setStatus(data);
-      setMessage({ ok: true, text: "Incremental refresh complete." });
+      queryClient.setQueryData(STATUS_KEY, await api.post("/api/high-beta-momentum/refresh"));
+      setMessage({ ok: true, text: "Refresh of the current month done." });
     } catch (e) {
       setMessage({ ok: false, text: e.message });
     } finally {
-      setRefreshing(false);
+      setBusy(null);
     }
   }
+
+  const running = !!status?.running;
+  const rows = status ? [
+    ["Status", running ? `Running · ${status.phase}` : (status.phase ?? "idle")],
+    ["NAV rows", (status.row_count ?? 0).toLocaleString("en-US")],
+    ["Range", `${fmtDate(status.earliest)} – ${fmtDate(status.latest)}`],
+    ...(running ? [["Started", status.started_at ? new Date(status.started_at).toLocaleString("en-GB") : "—"]] : []),
+  ] : [];
 
   return (
     <Page>
@@ -74,60 +65,32 @@ export default function HighBetaMomentumAdminPage() {
         subtitle="Full historical rebuild (screens the universe, downloads ~5+ years of prices for ~2000 candidates, computes every monthly rebalance). Takes 10-40 minutes."
       />
 
-      <div style={{ display: "flex", gap: 12, marginBottom: 20, flexWrap: "wrap" }}>
-        <button
-          onClick={handleBuild}
-          disabled={building}
-          style={{
-            background: building ? "#1e3a5f" : "#2563eb", color: "white",
-            border: "none", borderRadius: 8, padding: "10px 20px",
-            cursor: building ? "not-allowed" : "pointer", fontWeight: 600, fontSize: 14,
-          }}
-        >
-          {building ? "Building…" : "Build / Rebuild (5Y History)"}
-        </button>
-
-        <button
-          onClick={handleRefresh}
-          disabled={building || refreshing}
-          style={{
-            background: (building || refreshing) ? "#1e3a5f" : "#0f3460", color: "#93c5fd",
-            border: "1px solid #1e3a5f", borderRadius: 8, padding: "10px 20px",
-            cursor: (building || refreshing) ? "not-allowed" : "pointer", fontWeight: 600, fontSize: 14,
-          }}
-        >
-          {refreshing ? "Refreshing…" : "Refresh Now (single month)"}
-        </button>
-      </div>
-
-      {message && (
-        <div style={{ marginBottom: 16, fontSize: 13, color: message.ok ? "#4ade80" : "#f87171" }}>
-          {message.text}
-        </div>
-      )}
-
-      {status && (
-        <div style={{
-          background: "var(--bg-surface)", border: "1px solid var(--border)", borderRadius: "var(--radius-none)",
-          padding: "16px 20px", fontSize: 13, color: "#9ca3af",
-        }}>
-          <div style={{ display: "flex", gap: 28, flexWrap: "wrap", marginBottom: status.running ? 10 : 0 }}>
-            <div>Status: <strong style={{ color: status.running ? "#f59e0b" : "#e5e7eb" }}>
-              {status.running ? `Running (${status.phase})` : (status.phase ?? "idle")}
-            </strong></div>
-            <div>NAV rows: <strong style={{ color: "#e5e7eb" }}>{status.row_count ?? 0}</strong></div>
-            <div>Range: <strong style={{ color: "#e5e7eb" }}>{status.earliest ?? "—"}</strong> → <strong style={{ color: "#e5e7eb" }}>{status.latest ?? "—"}</strong></div>
+      <Panel
+        title="Index"
+        actions={
+          <div style={{ display: "flex", gap: 6 }}>
+            <Button size="sm" disabled={running || !!busy} onClick={refresh}>
+              {busy === "refresh" ? "Refreshing…" : "Refresh current month"}
+            </Button>
+            <Button size="sm" variant="primary" disabled={running || !!busy} onClick={build}>
+              {running ? "Building…" : "Build / rebuild (5Y)"}
+            </Button>
           </div>
-          {status.running && (
-            <div style={{ fontSize: 12, color: "#6b7280" }}>
-              Started: {status.started_at ? new Date(status.started_at).toLocaleString() : "—"} — this page polls every 5s.
-            </div>
-          )}
-          {status.error && (
-            <div style={{ marginTop: 10, color: "#f87171" }}>Last error: {status.error}</div>
-          )}
-        </div>
-      )}
+        }
+      >
+        {statusQ.isPending && <StateMessage kind="loading" />}
+        {statusQ.isError && <StateMessage kind="error">{statusQ.error.message}</StateMessage>}
+        {status && (
+          <div style={{ display: "grid", gridTemplateColumns: "max-content 1fr", gap: "6px 24px", fontSize: 13 }}>
+            {rows.map(([k, v]) => [
+              <span key={`${k}-k`} style={{ color: "var(--text-secondary)" }}>{k}</span>,
+              <span key={`${k}-v`} style={{ color: k === "Status" && running ? "var(--caution)" : "var(--text-primary)", fontFamily: "var(--font-family-mono)" }}>{v}</span>,
+            ])}
+          </div>
+        )}
+        {status?.error && <div style={{ marginTop: "var(--space-3)", fontSize: 13, color: "var(--negative)" }}>Last error: {status.error}</div>}
+        {message && <div style={{ marginTop: "var(--space-3)", fontSize: 13, color: message.ok ? "var(--positive)" : "var(--negative)" }}>{message.text}</div>}
+      </Panel>
     </Page>
   );
 }

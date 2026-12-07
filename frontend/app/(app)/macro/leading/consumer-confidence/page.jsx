@@ -73,7 +73,7 @@ export default function ConsumerConfidencePage() {
       {!loading && !error && keys.length === 0 && (
         <StateMessage>
           No data available. Current Conditions and Expectations can be imported under{" "}
-          <Link href="/admin/consumer-confidence" style={{ color: "var(--text-primary)" }}>Admin → Consumer Confidence</Link>.
+          <Link href="/admin/data-import" style={{ color: "var(--text-primary)" }}>Admin → Data Import</Link>.
         </StateMessage>
       )}
 

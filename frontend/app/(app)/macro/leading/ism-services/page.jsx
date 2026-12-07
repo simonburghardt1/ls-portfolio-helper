@@ -23,7 +23,7 @@ const CONFIG = {
   invertedCol: "inventory_sentiment",
   invertedNote: "Inventory Sentiment coloured inverted (low = bullish)",
   name: "ISM Services",
-  adminHref: "/admin/ism-services",
+  adminHref: "/admin/ism?kind=services",
 };
 
 export default function IsmServicesPage() {

@@ -10,11 +10,6 @@ const COLOR_MESSAGE = "Use a colour token from app/globals.css (e.g. var(--chart
 // Files written before the rule, with colour literals still in them. Take a file off this list
 // when it is reworked; new files are always checked.
 const COLOR_LITERAL_EXCEPTIONS = [
-  "app/(app)/admin/consumer-confidence/page.jsx",
-  "app/(app)/admin/data-import/page.jsx",
-  "app/(app)/admin/high-beta-momentum/page.jsx",
-  "app/(app)/admin/ism/page.jsx",
-  "app/(app)/admin/ism-services/page.jsx",
   "app/(auth)/**",
   "app/(app)/macro/leading/_ism/IsmDashboard.jsx",
   "app/(app)/portfolio/markets/seasonality/page.jsx",

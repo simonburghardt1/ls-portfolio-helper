@@ -1,17 +1,21 @@
 "use client";
 
 import { useState } from "react";
-import PageHeader from "@/app/components/PageHeader";
-import Button from "@/app/components/Button";
+import { useQueryClient } from "@tanstack/react-query";
 import Page from "@/app/components/Page";
-import { API, authFetch } from "@/app/lib/api";
-
+import PageHeader from "@/app/components/PageHeader";
+import Panel from "@/app/components/Panel";
+import Select from "@/app/components/Select";
+import Button from "@/app/components/Button";
+import InfoTip from "@/app/components/InfoTip";
+import { api } from "@/app/lib/api";
+import { fmtMonth } from "@/app/lib/format";
 
 const SERIES_GROUPS = [
   {
     group: "Consumer Confidence",
     items: [
-      { id: "UMCSENT",   label: "Consumer Sentiment",    note: "Extends FRED data (back to 1952)" },
+      { id: "UMCSENT",   label: "Consumer Sentiment", note: "Extends the FRED history (back to 1952)." },
       { id: "UMICH_ICC", label: "Current Conditions" },
       { id: "UMICH_ICE", label: "Consumer Expectations" },
     ],
@@ -35,175 +39,116 @@ const SERIES_GROUPS = [
   {
     group: "ISM Services",
     items: [
-      { id: "svc_pmi",                  label: "PMI" },
-      { id: "svc_business_activity",    label: "Business Activity/Production" },
-      { id: "svc_new_orders",           label: "New Orders" },
-      { id: "svc_employment",           label: "Employment" },
-      { id: "svc_supplier_deliveries",  label: "Supplier Deliveries" },
-      { id: "svc_inventories",          label: "Inventories" },
-      { id: "svc_prices",               label: "Prices" },
-      { id: "svc_backlog_of_orders",    label: "Backlog of Orders" },
-      { id: "svc_new_export_orders",    label: "New Export Orders" },
-      { id: "svc_imports",              label: "Imports" },
-      { id: "svc_inventory_sentiment",  label: "Inventory Sentiment" },
+      { id: "svc_pmi",                 label: "PMI" },
+      { id: "svc_business_activity",   label: "Business Activity/Production" },
+      { id: "svc_new_orders",          label: "New Orders" },
+      { id: "svc_employment",          label: "Employment" },
+      { id: "svc_supplier_deliveries", label: "Supplier Deliveries" },
+      { id: "svc_inventories",         label: "Inventories" },
+      { id: "svc_prices",              label: "Prices" },
+      { id: "svc_backlog_of_orders",   label: "Backlog of Orders" },
+      { id: "svc_new_export_orders",   label: "New Export Orders" },
+      { id: "svc_imports",             label: "Imports" },
+      { id: "svc_inventory_sentiment", label: "Inventory Sentiment" },
     ],
   },
 ];
-
 const ALL_ITEMS = SERIES_GROUPS.flatMap((g) => g.items.map((i) => ({ ...i, group: g.group })));
+const CACHE_SERIES = ["UMCSENT", "UMICH_ICC", "UMICH_ICE"]; // stored in the FRED cache, so it can be cleared
+
+const FORMAT_INFO =
+  "One month per line, date and value separated by a comma, semicolon or tab: "
+  + "“Jan 26;57.9”, “2026-01-01,57.9”, “01/2026;57.9”, “Jan 2026,57.9”. German month names work too. "
+  + "A full investing.com CSV can be pasted as is: headers and extra columns (Open, High, Low, Change %) are ignored.";
+
+const TEXTAREA_STYLE = {
+  width: "100%", height: 240, boxSizing: "border-box", resize: "vertical", padding: 10,
+  background: "var(--bg-base)", border: "1px solid var(--border)", borderRadius: "var(--radius-none)",
+  color: "var(--text-primary)", fontFamily: "var(--font-family-mono)", fontSize: 12,
+};
 
 export default function DataImportPage() {
+  const queryClient = useQueryClient();
   const [seriesId, setSeriesId] = useState("UMCSENT");
-  const [csvText, setCsvText]   = useState("");
-  const [loading, setLoading]   = useState(false);
-  const [result, setResult]     = useState(null);
+  const [csvText, setCsvText] = useState("");
+  const [busy, setBusy] = useState(null);     // "import" | "clear" | null
+  const [result, setResult] = useState(null); // { ok, text }
 
   const selected = ALL_ITEMS.find((i) => i.id === seriesId);
+  const lines = csvText.split("\n").filter((l) => l.trim() && !l.trim().startsWith("#")).length;
 
-  async function handleImport() {
-    if (!csvText.trim()) return;
-    setLoading(true);
+  function pick(id) {
+    setSeriesId(id);
+    setResult(null);
+  }
+
+  async function run(kind, call) {
+    setBusy(kind);
     setResult(null);
     try {
-      const res = await authFetch(`${API}/api/import`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ series_id: seriesId, csv_text: csvText }),
-      });
-      const data = await res.json();
-      setResult(res.ok ? { ok: true, ...data } : { ok: false, detail: data.detail });
+      setResult({ ok: true, text: await call() });
+      queryClient.invalidateQueries(); // the imported series shows up on its page right away
     } catch (e) {
-      setResult({ ok: false, detail: e.message });
+      setResult({ ok: false, text: e.message });
     } finally {
-      setLoading(false);
+      setBusy(null);
     }
   }
 
-  async function handleClearCache() {
-    try {
-      const res = await authFetch(`${API}/api/import/clear-cache`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ series_id: seriesId }),
-      });
-      const data = await res.json();
-      setResult({ ok: true, cleared: true, ...data });
-    } catch (e) {
-      setResult({ ok: false, detail: e.message });
-    }
-  }
+  const importData = () => run("import", async () => {
+    const d = await api.post("/api/import", { series_id: seriesId, csv_text: csvText });
+    return `Imported ${d.saved} rows of ${d.label}: ${fmtMonth(d.earliest)} – ${fmtMonth(d.latest)}`;
+  });
+  const clearCache = () => run("clear", async () => {
+    const d = await api.post("/api/import/clear-cache", { series_id: seriesId });
+    return d.deleted ? `Cache cleared for ${seriesId}; it is fetched from FRED again on the next page load.` : `No cache entry for ${seriesId}.`;
+  });
 
   return (
     <Page>
-      <PageHeader
-        title="Data Import"
-        subtitle="Paste historical time-series data for any indicator. One row per month."
-      />
+      <PageHeader title="Data Import" subtitle="Paste historical time-series data for any indicator. One row per month." />
 
-      {/* Series selector */}
-      <div style={{ marginBottom: 20 }}>
-        <label style={{ fontSize: 12, color: "#6b7280", display: "block", marginBottom: 8 }}>
-          Series
-        </label>
-        <select
-          value={seriesId}
-          onChange={(e) => { setSeriesId(e.target.value); setResult(null); }}
-          style={{
-            background: "var(--bg-surface)", border: "1px solid var(--border)", borderRadius: "var(--radius-none)",
-            color: "#e5e7eb", fontSize: 13, padding: "8px 12px", width: 320, cursor: "pointer",
-          }}
-        >
-          {SERIES_GROUPS.map((g) => (
-            <optgroup key={g.group} label={g.group}>
-              {g.items.map((item) => (
-                <option key={item.id} value={item.id}>{item.label}</option>
-              ))}
-            </optgroup>
-          ))}
-        </select>
+      <Panel>
+        <div style={{ display: "flex", alignItems: "flex-end", gap: "var(--space-3)", marginBottom: "var(--space-3)", flexWrap: "wrap" }}>
+          <Select label="Series" value={seriesId} onChange={pick} width={300}>
+            {SERIES_GROUPS.map((g) => (
+              <optgroup key={g.group} label={g.group}>
+                {g.items.map((i) => <option key={i.id} value={i.id}>{i.label}</option>)}
+              </optgroup>
+            ))}
+          </Select>
+          {selected?.note && <span style={{ fontSize: 12, color: "var(--text-secondary)", paddingBottom: 7 }}>{selected.note}</span>}
+        </div>
 
-        {selected?.note && (
-          <div style={{ fontSize: 11, color: "#4b5563", marginTop: 6 }}>ℹ {selected.note}</div>
-        )}
-      </div>
+        <div style={{ fontSize: 12, color: "var(--text-secondary)", marginBottom: "var(--space-2)" }}>
+          Data <InfoTip text={FORMAT_INFO} />
+        </div>
+        <textarea
+          value={csvText}
+          onChange={(e) => setCsvText(e.target.value)}
+          placeholder={"Jan 26;57.9\nFeb 26;56.6\n…\n\nor\n\nDate,Price\n2026-01-01,57.9"}
+          spellCheck={false}
+          style={TEXTAREA_STYLE}
+        />
 
-      {/* Format hint */}
-      <div style={{
-        background: "var(--bg-surface)", border: "1px solid var(--border)", borderRadius: "var(--radius-none)",
-        padding: "10px 14px", marginBottom: 14, fontSize: 11, color: "#4b5563",
-      }}>
-        <span style={{ color: "#6b7280", fontWeight: 600 }}>Accepted formats · </span>
-        one value per line, date + value separated by comma or semicolon:
-        <span style={{ fontFamily: "monospace", color: "#374151", marginLeft: 8 }}>
-          Jan 26;57.9 &nbsp;·&nbsp; 2026-01-01,57.9 &nbsp;·&nbsp; 01/2026;57.9 &nbsp;·&nbsp; Jan 2026,57.9
-        </span>
-        <br />
-        Extra columns (Open, High, Low, Change%) are ignored automatically.
-      </div>
-
-      {/* Paste area */}
-      <textarea
-        value={csvText}
-        onChange={(e) => setCsvText(e.target.value)}
-        placeholder={"Jan 26;57.9\nFeb 26;56.6\nMrz 26;57.8\n...\n\nor:\n\nDate,Price\n2026-01-01,57.9\n2025-12-01,74.0"}
-        style={{
-          width: "100%", height: 280, background: "var(--bg-surface)", border: "1px solid var(--border)",
-          borderRadius: "var(--radius-none)", padding: 14, color: "#e5e7eb", fontSize: 12,
-          fontFamily: "monospace", resize: "vertical", boxSizing: "border-box",
-        }}
-      />
-
-      {/* Actions */}
-      <div style={{ display: "flex", alignItems: "center", gap: 12, marginTop: 14 }}>
-        <button
-          onClick={handleImport}
-          disabled={loading || !csvText.trim()}
-          style={{
-            background: loading ? "#1e3a5f" : "#2563eb", color: "white",
-            border: "none", borderRadius: 8, padding: "9px 20px",
-            cursor: loading ? "not-allowed" : "pointer", fontWeight: 600, fontSize: 13,
-          }}
-        >
-          {loading ? "Importing…" : `Import — ${selected?.label}`}
-        </button>
-
-        {/* Clear cache only for MacroCache-backed series */}
-        {["UMCSENT", "UMICH_ICC", "UMICH_ICE"].includes(seriesId) && (
-          <Button variant="secondary" onClick={handleClearCache}>
-            Clear cache (re-fetch from FRED)
+        <div style={{ display: "flex", alignItems: "center", gap: "var(--space-3)", marginTop: "var(--space-2)", flexWrap: "wrap" }}>
+          <Button size="sm" variant="primary" disabled={!!busy || !lines} onClick={importData}>
+            {busy === "import" ? "Importing…" : `Import ${selected?.group} · ${selected?.label}`}
           </Button>
-        )}
+          {CACHE_SERIES.includes(seriesId) && (
+            <Button size="sm" disabled={!!busy} onClick={clearCache}>
+              {busy === "clear" ? "Clearing…" : "Clear cache (re-fetch from FRED)"}
+            </Button>
+          )}
+          <span style={{ fontSize: 13, color: "var(--text-secondary)" }}>{lines} line{lines === 1 ? "" : "s"}</span>
+        </div>
 
-        {csvText.trim() && (
-          <span style={{ color: "#4b5563", fontSize: 12 }}>
-            {csvText.split("\n").filter((l) => l.trim() && !l.startsWith("#")).length} lines detected
-          </span>
-        )}
-      </div>
-
-      {/* Result */}
-      {result?.ok && !result.cleared && (
-        <div style={{ marginTop: 20, background: "var(--bg-surface)", border: "1px solid rgba(52,211,153,0.3)", borderRadius: "var(--radius-none)", padding: "14px 18px" }}>
-          <div style={{ color: "#4ade80", fontWeight: 700, marginBottom: 6 }}>✓ Imported successfully</div>
-          <div style={{ fontSize: 13, color: "#9ca3af", display: "flex", gap: 28, flexWrap: "wrap" }}>
-            <span>Series: <strong style={{ color: "#e5e7eb" }}>{result.label}</strong></span>
-            <span>Rows: <strong style={{ color: "#e5e7eb" }}>{result.saved}</strong></span>
-            <span>Range: <strong style={{ color: "#e5e7eb" }}>{result.earliest}</strong> → <strong style={{ color: "#e5e7eb" }}>{result.latest}</strong></span>
+        {result && (
+          <div style={{ marginTop: "var(--space-3)", fontSize: 13, color: result.ok ? "var(--positive)" : "var(--negative)" }}>
+            {result.text}
           </div>
-        </div>
-      )}
-
-      {result?.ok && result.cleared && (
-        <div style={{ marginTop: 16, background: "var(--bg-surface)", border: "1px solid var(--border)", borderRadius: "var(--radius-none)", padding: "12px 16px", color: "#9ca3af", fontSize: 13 }}>
-          Cache cleared for <strong style={{ color: "#e5e7eb" }}>{result.series_id}</strong>. Data will be re-fetched from FRED on next page load.
-        </div>
-      )}
-
-      {result && !result.ok && (
-        <div style={{ marginTop: 16, color: "#f87171", background: "#1a0a0a", border: "1px solid rgba(242,88,92,0.3)", borderRadius: 8, padding: 12, fontSize: 13 }}>
-          Error: {result.detail}
-        </div>
-      )}
+        )}
+      </Panel>
     </Page>
   );
 }

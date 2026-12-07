@@ -90,8 +90,7 @@ export const NAV = [
         label: "Imports",
         items: [
           { label: "Data Import",             href: "/admin/data-import" },
-          { label: "ISM URL Import",          href: "/admin/ism" },
-          { label: "ISM Services URL Import", href: "/admin/ism-services" },
+          { label: "ISM Import",              href: "/admin/ism" },
         ],
       },
       {
