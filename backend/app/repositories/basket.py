@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
 from app.models.basket import Basket, BasketConstituent, BasketNav, BasketRegime
+from app.models.ism_market import IsmProxyReturn
 
 
 def create_basket(
@@ -19,9 +20,16 @@ def create_basket(
     weighting_method: str,
     constituents: list[dict],
     effective_date: date,
+    basket_group: str | None = None,
+    ism_industry: str | None = None,
+    commit: bool = True,
 ) -> Basket:
-    """Creates a Basket and its initial BasketConstituent weight-set in one transaction."""
-    basket = Basket(name=name, user_id=user_id, weighting_method=weighting_method)
+    """Creates a Basket and its initial BasketConstituent weight-set in one transaction.
+    commit=False leaves the commit to the caller, to create several Baskets all-or-nothing."""
+    basket = Basket(
+        name=name, user_id=user_id, weighting_method=weighting_method,
+        basket_group=basket_group, ism_industry=ism_industry,
+    )
     db.add(basket)
     db.flush()  # assigns basket.id without committing yet
 
@@ -33,6 +41,9 @@ def create_basket(
             weight=c["weight"],
         ))
 
+    if not commit:
+        db.flush()
+        return basket
     db.commit()
     db.refresh(basket)
     return basket
@@ -77,14 +88,18 @@ def delete_basket(db: Session, basket: Basket) -> None:
     on either FK, per e5a9c3f7d1b2's migration — deleted explicitly here instead)."""
     db.query(BasketConstituent).filter_by(basket_id=basket.id).delete()
     db.query(BasketNav).filter_by(basket_id=basket.id).delete()
+    db.query(IsmProxyReturn).filter_by(key=str(basket.id)).delete()
     db.delete(basket)
     db.commit()
 
 
-def add_nav_row(db: Session, basket_id: int, nav_date: date, index_level: float) -> BasketNav:
+def add_nav_row(db: Session, basket_id: int, nav_date: date, index_level: float, commit: bool = True) -> BasketNav:
     """Writes exactly one BasketNav row. AD-8: creation's day-zero row is the only synchronous writer."""
     nav = BasketNav(basket_id=basket_id, date=nav_date, index_level=index_level)
     db.add(nav)
+    if not commit:
+        db.flush()
+        return nav
     db.commit()
     db.refresh(nav)
     return nav
@@ -104,6 +119,14 @@ def list_all_baskets(db: Session) -> list[Basket]:
     """Every Basket regardless of owner — for internal batch jobs (basket_regime_daily),
     not a per-user request path like list_baskets above."""
     return db.query(Basket).all()
+
+
+def list_proxies(db: Session, group: str | None = None) -> list[Basket]:
+    """The ISM proxy Baskets, optionally of one group ("ism_mfg" / "ism_svc")."""
+    q = db.query(Basket).filter(Basket.basket_group.is_not(None))
+    if group:
+        q = q.filter(Basket.basket_group == group)
+    return q.order_by(Basket.name).all()
 
 
 def get_basket(db: Session, basket_id: int) -> Basket | None:

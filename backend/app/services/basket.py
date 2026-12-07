@@ -15,6 +15,7 @@ from app.models.basket import Basket, BasketRegime
 from app.repositories import basket as basket_repo
 from app.services import high_beta_momentum as hbm_service
 from app.services.portfolio import _compute_beta, resolve_crypto_ticker, resolve_and_validate_tickers, is_known_crypto_symbol
+from app.services.ism_returns import stored_period_returns
 from app.services.ticker_aliases import resolve_ticker
 
 log = logging.getLogger(__name__)
@@ -142,6 +143,15 @@ def create_basket(
     return basket
 
 
+class SystemBasketForbidden(Exception):
+    """Only an admin may edit or delete a system Basket (user_id NULL)."""
+
+
+def _require_admin_for_system(basket: Basket, is_admin: bool) -> None:
+    if basket.user_id is None and not is_admin:
+        raise SystemBasketForbidden("Only an admin can change a system Basket.")
+
+
 def _visible_to(basket: Basket, user_id: int) -> bool:
     """System (user_id NULL) or the caller's own Basket (AD-9-anticipated visibility rule)."""
     return basket.user_id is None or basket.user_id == user_id
@@ -155,6 +165,7 @@ def update_basket(
     tickers: list[str],
     weighting_method: str,
     disambiguations: dict[str, str] | None = None,
+    is_admin: bool = False,
 ) -> Basket | None:
     """
     Edits a Basket's name/tickers/weighting, effective immediately (effective_date = today).
@@ -166,13 +177,15 @@ def update_basket(
     purpose and only hides the user's own change from themselves until the next day. Prior
     (already-effective) weight-sets are still never modified or deleted — only a same-day
     repeat edit collapses into the latest one (basket_repo.update_basket's existing behavior).
-    No admin-role concept exists yet (AD-5), so — consistent with this being a single-user MVP
-    tool with auth enforcement explicitly deferred — editing is allowed for any Basket visible
-    to the caller (system or own), not restricted to owned-only.
+    Users edit their own Baskets; a system Basket only an admin (SystemBasketForbidden).
     """
     basket = basket_repo.get_basket(db, basket_id)
     if not basket or not _visible_to(basket, user_id):
         return None
+    _require_admin_for_system(basket, is_admin)
+    if basket.basket_group:
+        # ISM proxies hold stocks only: never ask about, or switch to, a same-named coin
+        disambiguations = {t: "stock" for t in tickers}
 
     if not (MIN_HOLDINGS <= len(tickers) <= MAX_HOLDINGS):
         raise BasketValidationError(
@@ -194,6 +207,13 @@ def update_basket(
             f"No price data available for: {', '.join(unresolved)} "
             "(ticker may be delisted, mistyped, or temporarily unavailable)."
         )
+    if basket.basket_group:
+        changed = [t for t in tickers if resolved_map[t] != t]
+        if changed:
+            raise BasketValidationError(
+                f"Could not confirm a stock price for: {', '.join(changed)}. ISM proxies hold "
+                "stocks only; try again later if Yahoo was temporarily unavailable."
+            )
     tickers = [resolved_map[t] for t in tickers]
     if len(set(tickers)) != len(tickers):
         raise BasketValidationError(
@@ -214,13 +234,14 @@ def update_basket(
     )
 
 
-def delete_basket(db: Session, basket_id: int, user_id: int) -> bool:
-    """Deletes a Basket (system or the caller's own — same no-admin-role deferral as
-    update_basket, AD-5). Returns False if it doesn't exist or isn't visible to the caller,
-    so the router can 404 instead of silently no-op-ing."""
+def delete_basket(db: Session, basket_id: int, user_id: int, is_admin: bool = False) -> bool:
+    """Deletes the caller's own Basket, or a system Basket for an admin (SystemBasketForbidden
+    otherwise). Returns False if it doesn't exist or isn't visible to the caller, so the
+    router can 404 instead of silently no-op-ing."""
     basket = basket_repo.get_basket(db, basket_id)
     if not basket or not _visible_to(basket, user_id):
         return False
+    _require_admin_for_system(basket, is_admin)
     basket_repo.delete_basket(db, basket)
     return True
 
@@ -479,6 +500,7 @@ def _basket_dict(
         "name": b.name,
         "user_id": b.user_id,
         "weighting_method": b.weighting_method,
+        "basket_group": b.basket_group,
         "created_at": b.created_at,
         "ytd_change_pct": ytd_change_pct,
         "nav_change_pct": nav_change_pct,
@@ -614,9 +636,25 @@ def list_baskets(db: Session, user_id: int) -> list[dict]:
     constituents_by_basket = {b.id: basket_repo.get_effective_constituents(db, b.id, as_of=today) for b in baskets}
     regime_by_basket = basket_repo.latest_regime_by_basket(db, [b.id for b in baskets])
 
+    # ISM proxies come from the database only: pricing their ~350 holdings here would hit
+    # Yahoo on every page that loads the Basket list
+    proxy_returns = stored_period_returns(
+        db, {b.id: [c.ticker for c in constituents_by_basket[b.id]] for b in baskets if b.basket_group}
+    )
+
     def _compute(b: Basket) -> dict:
         constituents = constituents_by_basket[b.id]
         regime = regime_by_basket.get(b.id)
+        if b.basket_group:
+            tickers = [c.ticker for c in constituents]
+            stored = proxy_returns.get(b.id, {})
+            return {
+                **_basket_dict(b, {}, tickers, {}, regime),
+                "num_holdings": len(tickers),
+                "ret_1m": stored.get("ret_1m"),
+                "ret_3m": stored.get("ret_3m"),
+                "ytd_change_pct": stored.get("ytd"),
+            }
         if not constituents:
             return _basket_dict(b, {}, [], {}, regime)
         tickers = [c.ticker for c in constituents]

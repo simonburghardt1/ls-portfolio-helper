@@ -14,9 +14,11 @@ from app.db.session import get_db
 from app.models.basket import BasketRegime
 from app.models.user import User
 from app.services.auth import get_admin_user, get_current_user
-from app.services.basket import BasketValidationError, TickerAmbiguousError
+from app.services.basket import BasketValidationError, SystemBasketForbidden, TickerAmbiguousError
 from app.services import basket as basket_service
 from app.services import basket_regime as basket_regime_service
+from app.services import ism_market as ism_market_service
+from app.services import ism_returns as ism_returns_service
 
 router = APIRouter(prefix="/api/baskets", tags=["baskets"])
 
@@ -39,6 +41,7 @@ class BasketOut(BaseModel):
     name: str
     user_id: int | None
     weighting_method: str
+    basket_group: str | None = None  # ISM proxies: "ism_mfg" | "ism_svc"
     created_at: datetime
     ytd_change_pct: float | None
     nav_change_pct: float | None
@@ -48,6 +51,9 @@ class BasketOut(BaseModel):
     num_holdings: int | None = None
     regime_score: float | None = None
     regime_label: str | None = None
+    # ISM proxies in the list: stored monthly returns (equal weight, rebalanced monthly)
+    ret_1m: float | None = None
+    ret_3m: float | None = None
 
 
 class HoldingOut(BaseModel):
@@ -125,6 +131,15 @@ def basket_regime_refresh(db: Session = Depends(get_db), _admin: User = Depends(
         return {"status": "ok", "updated": updated}
     except Exception as e:
         raise HTTPException(status_code=500, detail=repr(e))
+
+
+@router.post("/ism-proxies/seed")
+def seed_ism_proxies(db: Session = Depends(get_db), _admin: User = Depends(get_admin_user)):
+    """Creates the ISM proxy Baskets that don't exist yet; never changes existing ones."""
+    try:
+        return ism_market_service.seed_ism_proxies(db)
+    except ism_market_service.ProxySeedError as e:
+        raise HTTPException(status_code=503, detail=str(e))
 
 
 @router.get("/{basket_id}", response_model=BasketOut)
@@ -228,7 +243,10 @@ def update_basket(
             tickers=tickers,
             weighting_method=payload.weighting_method,
             disambiguations=payload.disambiguations,
+            is_admin=current_user.is_admin,
         )
+    except SystemBasketForbidden as e:
+        raise HTTPException(status_code=403, detail=str(e))
     except TickerAmbiguousError as e:
         raise HTTPException(status_code=409, detail={"ambiguous": e.ambiguous})
     except BasketValidationError as e:
@@ -237,8 +255,12 @@ def update_basket(
     if basket is None:
         raise HTTPException(status_code=404, detail="Basket not found.")
 
-    # New constituents → today's persisted score is stale; re-score now, not at the nightly job
-    background_tasks.add_task(basket_regime_service.persist_basket_regime_in_background, basket_id)
+    if basket.basket_group:
+        # ISM proxy: its stored monthly returns belong to the old constituents now
+        background_tasks.add_task(ism_returns_service.refresh_in_background, [basket_id])
+    else:
+        # New constituents → today's persisted score is stale; re-score now, not at the nightly job
+        background_tasks.add_task(basket_regime_service.persist_basket_regime_in_background, basket_id)
     detail =basket_service.get_basket_detail(db, basket_id, user_id=current_user.id)
     return detail
 
@@ -249,5 +271,11 @@ def delete_basket(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    if not basket_service.delete_basket(db, basket_id, user_id=current_user.id):
+    try:
+        deleted = basket_service.delete_basket(
+            db, basket_id, user_id=current_user.id, is_admin=current_user.is_admin
+        )
+    except SystemBasketForbidden as e:
+        raise HTTPException(status_code=403, detail=str(e))
+    if not deleted:
         raise HTTPException(status_code=404, detail="Basket not found.")

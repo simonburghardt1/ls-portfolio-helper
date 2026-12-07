@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/app/lib/api";
 import { fmtPct } from "@/app/lib/format";
+import { BasketOptions } from "@/app/lib/baskets";
 import { heatColor, heatCap as computeHeatCap } from "@/app/lib/heat";
 import Page from "@/app/components/Page";
 import PageHeader from "@/app/components/PageHeader";
@@ -14,7 +15,7 @@ import Select from "@/app/components/Select";
 import Chip from "@/app/components/Chip";
 import InfoTip from "@/app/components/InfoTip";
 import SeriesLegend from "@/app/components/SeriesLegend";
-import DataTable from "@/app/components/DataTable";
+import RankingGrid from "@/app/components/RankingGrid";
 import StateMessage from "@/app/components/StateMessage";
 
 const TABS = [
@@ -53,7 +54,7 @@ const INFO = {
     "Bitcoin and Ethereum via their spot ETFs (IBIT, ETHA), so a Monday includes the weekend's move. " +
     "Altcoins: equal-weighted SOL, XRP, BNB, DOGE, ADA, compounded up to each trading day.",
   sectors: "The 11 Select Sector SPDR ETFs, with the S&P 500 (SPY) ranked alongside as a reference.",
-  baskets: "Your Baskets, the system Baskets and High Beta Momentum, each by its NAV.",
+  baskets: "Your Baskets, the system Baskets and High Beta Momentum, each by its NAV. The ISM proxies are ranked monthly on the ISM pages.",
   custom: "Your own tables: any tickers and Baskets, saved to your account.",
 };
 const INFO_COMMON =
@@ -133,7 +134,7 @@ export default function PerformanceRankingsPage() {
               titleExtra={<InfoTip text={INFO[tab] + INFO_COMMON} />}
               actions={controls}
             >
-              <RankingGrid key={source} data={data} colors={colorsFor(tab, data.assets)} />
+              <Rankings key={source} data={data} colors={colorsFor(tab, data.assets)} />
             </Panel>
           )}
         </>
@@ -143,7 +144,7 @@ export default function PerformanceRankingsPage() {
 }
 
 /** Rank × period heatmap with a legend to select entries (selected ones outlined, the rest dimmed). */
-function RankingGrid({ data, colors }) {
+function Rankings({ data, colors }) {
   const [selected, setSelected] = useState(() => new Set());
 
   function toggle(key) {
@@ -157,38 +158,7 @@ function RankingGrid({ data, colors }) {
   const labelOf = Object.fromEntries(data.assets.map((a) => [a.key, a.label]));
   const periods = data.periods ?? [];
   if (!periods.length) return <StateMessage>No price history for these entries.</StateMessage>;
-  const ranks = Math.max(0, ...periods.map((p) => p.ranking.length));
   const cap = computeHeatCap(periods.flatMap((p) => p.ranking.map((c) => c.ret)), 0.9, 0.01);
-
-  const rows = Array.from({ length: ranks }, (_, r) => ({
-    rank: r + 1,
-    ...Object.fromEntries(periods.map((p) => [p.start, p.ranking[r] ?? null])),
-  }));
-
-  const columns = [
-    { key: "rank", label: "#", width: 36, color: () => "var(--text-disabled)" },
-    ...periods.map((p) => ({
-      key: p.start,
-      align: "center",
-      label: (
-        <span style={{ display: "inline-flex", flexDirection: "column", alignItems: "center", gap: 1, textTransform: "none", letterSpacing: 0 }}>
-          <span style={{ color: p.live ? "var(--caution)" : "var(--text-primary)" }}>{p.label}{p.live ? " · live" : ""}</span>
-          <span style={{ fontWeight: 400, color: "var(--text-disabled)", whiteSpace: "nowrap" }}>{p.start === p.end ? fmtDay(p.start) : `${fmtDay(p.start)} – ${fmtDay(p.end)}`}</span>
-        </span>
-      ),
-      render: (row) => <RankCell cell={row[p.start]} label={labelOf[row[p.start]?.key]} on={selected.has(row[p.start]?.key)} />,
-      cellStyle: (_, row) => {
-        const cell = row[p.start];
-        if (!cell) return {};
-        const on = selected.has(cell.key);
-        return {
-          background: heatColor(cell.ret, cap),
-          boxShadow: on ? `inset 0 0 0 2px ${colors[cell.key]}` : undefined,
-          opacity: selected.size && !on ? 0.3 : 1,
-        };
-      },
-    })),
-  ];
 
   return (
     <>
@@ -202,18 +172,19 @@ function RankingGrid({ data, colors }) {
           <button type="button" onClick={() => setSelected(new Set())} style={linkStyle}>Clear</button>
         )}
       </div>
-      <DataTable dense stickyFirstColumn rowKey="rank" rows={rows} columns={columns} />
+      <RankingGrid
+        labelOf={labelOf}
+        colors={colors}
+        selected={selected}
+        periods={periods.map((p) => ({
+          key: p.start,
+          title: p.label,
+          subtitle: p.start === p.end ? fmtDay(p.start) : `${fmtDay(p.start)} – ${fmtDay(p.end)}`,
+          live: p.live,
+          cells: p.ranking.map((c) => ({ key: c.key, text: fmtPct(c.ret, 1), background: heatColor(c.ret, cap) })),
+        }))}
+      />
     </>
-  );
-}
-
-function RankCell({ cell, label, on }) {
-  if (!cell) return null;
-  return (
-    <span title={label} style={{ display: "inline-flex", flexDirection: "column", alignItems: "center", gap: 1, maxWidth: 130 }}>
-      <span style={{ color: "var(--text-primary)", fontWeight: on ? 600 : 400, maxWidth: "100%", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{label}</span>
-      <span style={{ fontFamily: "var(--font-family-mono)", fontSize: 11.5, color: "var(--text-secondary)" }}>{fmtPct(cell.ret, 1)}</span>
-    </span>
   );
 }
 
@@ -321,7 +292,7 @@ function TableEditor({ initial, onCancel, onSaved }) {
         </label>
         <Select label="Add Basket" value="" onChange={addBasket} width={220}>
           <option value="" disabled>Choose a Basket</option>
-          {(baskets ?? []).map((b) => <option key={b.id} value={String(b.id)}>{b.name}</option>)}
+          <BasketOptions baskets={baskets} valueOf={(b) => String(b.id)} />
         </Select>
       </div>
       <div style={{ display: "flex", flexWrap: "wrap", gap: "var(--space-2)", minHeight: 26 }}>

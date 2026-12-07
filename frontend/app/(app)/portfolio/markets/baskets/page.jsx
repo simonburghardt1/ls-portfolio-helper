@@ -1,6 +1,9 @@
 "use client";
 
+import { useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { ChevronDown, ChevronRight } from "lucide-react";
 import { useQueries, useQuery } from "@tanstack/react-query";
 import { api } from "@/app/lib/api";
 import PageHeader from "@/app/components/PageHeader";
@@ -8,6 +11,9 @@ import Button from "@/app/components/Button";
 import { REGIME_CONFIG } from "@/app/components/RegimeChart";
 import { scoreToRegime } from "@/app/lib/regime";
 import { fmtPct, signColor } from "@/app/lib/format";
+import { splitBaskets } from "@/app/lib/baskets";
+import DataTable from "@/app/components/DataTable";
+import Panel from "@/app/components/Panel";
 import Page from "@/app/components/Page";
 import Sparkline from "@/app/components/Sparkline";
 import StateMessage from "@/app/components/StateMessage";
@@ -29,18 +35,18 @@ export default function BasketsPage() {
     queryFn: () => api.get("/api/baskets"),
   });
 
+  const { mine, system, proxies } = splitBaskets(baskets);
+  const cards = [...mine, ...system]; // the ISM proxies are a table without sparklines
+
   // Same query key as the detail page, so opening a Basket after this is served from cache.
   const seriesQueries = useQueries({
-    queries: (baskets ?? []).map((b) => ({
+    queries: cards.map((b) => ({
       queryKey: ["basket-series", String(b.id)],
       queryFn: () => api.get(`/api/baskets/${b.id}/series`),
       staleTime: 5 * 60 * 1000,
     })),
   });
-  const seriesById = Object.fromEntries((baskets ?? []).map((b, i) => [b.id, seriesQueries[i]?.data]));
-
-  const mine = (baskets ?? []).filter((b) => b.user_id != null);
-  const system = (baskets ?? []).filter((b) => b.user_id == null);
+  const seriesById = Object.fromEntries(cards.map((b, i) => [b.id, seriesQueries[i]?.data]));
 
   return (
     <Page>
@@ -58,6 +64,7 @@ export default function BasketsPage() {
         <>
           <BasketSection title="My Baskets" baskets={mine} seriesById={seriesById} />
           <BasketSection title="System Baskets" baskets={system} seriesById={seriesById} />
+          {proxies.map((g) => <ProxySection key={g.key} title={`${g.label} proxies`} baskets={g.baskets} />)}
         </>
       )}
     </Page>
@@ -80,6 +87,48 @@ function BasketSection({ title, baskets, seriesById }) {
           <BasketCard key={b.id} basket={b} series={seriesById[b.id]} />
         ))}
       </div>
+    </section>
+  );
+}
+
+/** The ISM proxies of one report: closed by default, a table once opened. */
+function ProxySection({ title, baskets }) {
+  const [open, setOpen] = useState(false);
+  const router = useRouter();
+  if (!baskets.length) return null;
+  const Chevron = open ? ChevronDown : ChevronRight;
+  const ret = { numeric: true, sortable: true, format: (v) => fmtPct(v, 1), color: signColor };
+  return (
+    <section style={{ marginBottom: 20 }}>
+      <button
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        aria-expanded={open}
+        style={{
+          display: "flex", alignItems: "center", gap: 8, padding: 0, marginBottom: open ? 12 : 0, background: "none", border: "none", cursor: "pointer",
+          fontFamily: "var(--font-family-sans)", fontSize: 12, fontWeight: 600, color: "var(--text-secondary)", textTransform: "uppercase", letterSpacing: "0.06em",
+        }}
+      >
+        <Chevron size={14} />
+        {title}
+        <span style={{ fontWeight: 400, color: "var(--text-disabled)" }}>{baskets.length}</span>
+      </button>
+      {open && (
+        <Panel flush>
+          <DataTable
+            inset
+            rows={baskets}
+            onRowClick={(b) => router.push(`/portfolio/markets/baskets/${b.id}`)}
+            columns={[
+              { key: "name", label: "Basket", sortable: true },
+              { key: "num_holdings", label: "Holdings", numeric: true, sortable: true },
+              { key: "ret_1m", label: "1M", title: "Last finished month, equal weight", ...ret },
+              { key: "ret_3m", label: "3M", title: "Last three finished months, equal weight, rebalanced monthly", ...ret },
+              { key: "ytd_change_pct", label: "YTD", title: "Including the running month, equal weight, rebalanced monthly", ...ret },
+            ]}
+          />
+        </Panel>
+      )}
     </section>
   );
 }

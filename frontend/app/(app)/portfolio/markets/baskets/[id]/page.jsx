@@ -10,6 +10,7 @@ import Page from "@/app/components/Page";
 import Chip from "@/app/components/Chip";
 import InfoTip from "@/app/components/InfoTip";
 import Popover, { MenuItem, MenuDivider, MenuGroupTitle } from "@/app/components/Popover";
+import { useAuthStore } from "@/app/store/authStore";
 import StateMessage from "@/app/components/StateMessage";
 import DataTable from "@/app/components/DataTable";
 import PageHeader from "@/app/components/PageHeader";
@@ -402,6 +403,10 @@ export default function BasketDetailPage() {
 
   // Header regime pill: the live composite once /regime has loaded, until then the
   // persisted daily score (same one the Basket overview cards show).
+  // System Baskets can only be changed by an admin (the backend enforces it)
+  const isAdmin = useAuthStore((s) => !!s.user?.is_admin);
+  const canEdit = basket?.user_id != null || isAdmin;
+
   const headerScore = lastNonNull(regime?.score01) ?? basket?.regime_score ?? null;
   const headerBucket = headerScore != null ? scoreToRegime(headerScore, BASKET_REGIME_THRESHOLDS) : null;
   const headerRegime = headerBucket ? REGIME_CONFIG[headerBucket] : null;
@@ -451,9 +456,11 @@ export default function BasketDetailPage() {
             }
             actions={!isHbm && (
               <>
-                <Link href={`/portfolio/markets/baskets/${id}/edit`}>
-                  <Button variant="secondary">Edit</Button>
-                </Link>
+                {canEdit && (
+                  <Link href={`/portfolio/markets/baskets/${id}/edit`}>
+                    <Button variant="secondary">Edit</Button>
+                  </Link>
+                )}
                 <Popover
                   align="right"
                   width={170}
@@ -466,10 +473,14 @@ export default function BasketDetailPage() {
                       <MenuItem onClick={() => { close(); router.push(`/portfolio/markets/baskets/new?copyFrom=${id}`); }}>
                         Copy Basket
                       </MenuItem>
-                      <MenuDivider />
-                      <MenuItem danger disabled={deleteBasket.isPending} onClick={() => { close(); handleDelete(); }}>
-                        {deleteBasket.isPending ? "Deleting…" : "Delete Basket"}
-                      </MenuItem>
+                      {canEdit && (
+                        <>
+                          <MenuDivider />
+                          <MenuItem danger disabled={deleteBasket.isPending} onClick={() => { close(); handleDelete(); }}>
+                            {deleteBasket.isPending ? "Deleting…" : "Delete Basket"}
+                          </MenuItem>
+                        </>
+                      )}
                     </>
                   )}
                 </Popover>

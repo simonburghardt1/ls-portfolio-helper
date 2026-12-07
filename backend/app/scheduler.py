@@ -42,6 +42,7 @@ from app.services.market_regime import update_market_data
 from app.services.commodities import update_all_commodities
 from app.services.basket_regime import compute_and_persist_all_basket_regimes
 from app.services.high_beta_momentum import update_high_beta_momentum
+from app.services.ism_returns import refresh_in_background as refresh_ism_proxy_returns
 from app.core.config import settings
 from app.services.ism_scraper import scrape_latest_from_prnewswire
 from app.routers.ism import _upsert_report as _ism_upsert
@@ -208,6 +209,10 @@ def _job_high_beta_momentum():
         db.close()
 
 
+def _job_ism_proxy_returns():
+    refresh_ism_proxy_returns()  # own session, logs its result, never raises
+
+
 def _cron(**fields) -> CronTrigger:
     # Explicit UTC: a CronTrigger without a timezone silently takes the machine's local zone
     # (here CET), which put the 22:00 market job right on the US close instead of after it.
@@ -224,6 +229,8 @@ _JOBS = [
     (_job_commodities,         _cron(hour=22, minute=10), "commodities_daily"),
     (_job_basket_regime,       _cron(hour=22, minute=20), "basket_regime_daily"),
     (_job_high_beta_momentum,  _cron(hour=23, minute=0),  "hbm_daily"),
+    # Away from the other Yahoo jobs: ~350 single downloads
+    (_job_ism_proxy_returns,   _cron(hour=3, minute=0),   "ism_proxy_returns_daily"),
     (_job_ism,                 _cron(day="1,2,3", hour=16, minute=0),             "ism_monthly"),
     (_job_fred_cpi,            _cron(day="10,11,12,13,14,15", hour=15, minute=0), "cpi_monthly"),
 ]

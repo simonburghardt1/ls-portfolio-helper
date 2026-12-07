@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@/app/lib/api";
+import { BasketOptions, splitBaskets } from "@/app/lib/baskets";
 import Button from "@/app/components/Button";
 
 // Shared across pages that need to pick any asset (stock/commodity/ETF ticker, or a
@@ -49,7 +50,9 @@ export default function AssetSelector({ label, baskets, selection, onChange }) {
       const t = tickerText.trim().toUpperCase();
       if (t) onChange({ type: "stock", id: t, label: t });
     } else if (baskets[0]) {
-      const b = baskets[0];
+      // Start on a normal Basket, not on one of the ISM proxies
+      const { mine, system } = splitBaskets(baskets);
+      const b = mine[0] ?? system[0] ?? baskets[0];
       onChange({ type: b.id === -1 ? "hbm" : "basket", id: b.id, label: b.name });
     }
   }
@@ -93,9 +96,7 @@ export default function AssetSelector({ label, baskets, selection, onChange }) {
         />
       ) : (
         <select value={basketValue} onChange={handleBasketChange} style={SELECT_STYLE}>
-          {baskets.map((b) => (
-            <option key={b.id} value={`${b.id === -1 ? "hbm" : "basket"}:${b.id}`}>{b.name}</option>
-          ))}
+          <BasketOptions baskets={baskets} valueOf={(b) => `${b.id === -1 ? "hbm" : "basket"}:${b.id}`} />
         </select>
       )}
       {mode === "ticker" && ticker && <TickerName info={info} loading={isFetching && !info} />}

@@ -324,6 +324,8 @@ def compute_and_persist_all_basket_regimes(db: Session, only_basket_id: int | No
     convention. Returns the number of rows written.
     """
     baskets = basket_repo.list_all_baskets(db)  # every Basket regardless of owner — an internal batch job, not a per-user request
+    # ISM proxies are left out (hundreds of downloads); their detail page scores them when opened
+    baskets = [b for b in baskets if not b.basket_group]
     if only_basket_id is not None:
         baskets = [b for b in baskets if b.id == only_basket_id]
     if not baskets:

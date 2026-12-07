@@ -44,6 +44,7 @@ def rankings(
         else:
             items = [{"type": "hbm", "id": "-1", "label": "High Beta Momentum"}] + [
                 {"type": "basket", "id": str(b.id), "label": b.name} for b in basket_repo.list_baskets(db, user_id=user.id)
+                if not b.basket_group  # ISM proxies are ranked monthly on the ISM pages
             ]
             instruments = items_to_instruments(items)
     elif set == "sectors":

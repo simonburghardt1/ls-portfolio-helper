@@ -1,5 +1,5 @@
 from datetime import date, datetime, timezone
-from sqlalchemy import Date, DateTime, Float, ForeignKey, Integer, String
+from sqlalchemy import Date, DateTime, Float, ForeignKey, Integer, String, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 from app.db.session import Base
 
@@ -7,11 +7,16 @@ from app.db.session import Base
 class Basket(Base):
     """A user-curated Basket (5-20 holdings). user_id is NULL for a system/global Basket."""
     __tablename__ = "basket"
+    __table_args__ = (UniqueConstraint("basket_group", "ism_industry", name="uq_basket_group_industry"),)
 
     id:               Mapped[int]      = mapped_column(Integer, primary_key=True, autoincrement=True)
     name:             Mapped[str]      = mapped_column(String(120), nullable=False)
     user_id:          Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
     weighting_method: Mapped[str]      = mapped_column(String(20), nullable=False)  # "equal" | "market_cap"
+    # ISM proxies only (NULL otherwise): "ism_mfg" | "ism_svc", and the exact ISM industry name,
+    # the link to the ISM rankings that survives a rename
+    basket_group:     Mapped[str | None] = mapped_column(String(40), nullable=True)
+    ism_industry:     Mapped[str | None] = mapped_column(String(120), nullable=True)
     created_at:       Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         default=lambda: datetime.now(timezone.utc),

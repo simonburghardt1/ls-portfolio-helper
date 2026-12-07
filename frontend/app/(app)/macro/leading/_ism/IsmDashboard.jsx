@@ -16,6 +16,7 @@ import SeriesLegend from "@/app/components/SeriesLegend";
 import { toggleKeepOne } from "@/app/components/SeriesCards";
 import { authFetch } from "@/app/lib/api";
 import { latestLegend } from "@/app/lib/macro";
+import IsmMarketView from "./IsmMarketView";
 
 /**
  * ISM Manufacturing and ISM Services share this page; `config` holds what differs:
@@ -117,6 +118,7 @@ export default function IsmDashboard({ config }) {
               { key: "chart",    label: "Time Series" },
               { key: "heatmap",  label: "Heatmap" },
               { key: "rankings", label: "Sector Rankings" },
+              { key: "market",   label: "ISM vs Market" },
               { key: "comments", label: "Industry Comments" },
               { key: "report",   label: "Full Report" },
             ]}
@@ -148,6 +150,8 @@ export default function IsmDashboard({ config }) {
               ? <StateMessage kind="loading" />
               : <RankingsView allRankings={allRankings} labels={labels} components={components} />
           )}
+
+          {tab === "market" && <IsmMarketView kind={kind} />}
 
           {tab === "comments" && <IndustryCommentsView base={base} components={components} />}
 
