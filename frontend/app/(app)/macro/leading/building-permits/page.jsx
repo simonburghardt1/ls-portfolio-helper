@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import LineChart from "@/app/components/LineChart";
 import Page from "@/app/components/Page";
 import PageHeader from "@/app/components/PageHeader";
@@ -9,23 +10,18 @@ import Button from "@/app/components/Button";
 import StateMessage from "@/app/components/StateMessage";
 import SeriesLegend from "@/app/components/SeriesLegend";
 import { toggleKeepOne } from "@/app/components/SeriesCards";
-import { API, authFetch } from "@/app/lib/api";
+import { api } from "@/app/lib/api";
 import { MACRO_RANGES, rangeFrom, latestLegend } from "@/app/lib/macro";
 
 
 export default function BuildingPermitsPage() {
-  const [series, setSeries]   = useState({});
-  const [loading, setLoading] = useState(true);
-  const [error, setError]     = useState(null);
   const [range, setRange]     = useState("20Y");
   const [active, setActive]   = useState(null); // null = all series shown
 
-  useEffect(() => {
-    authFetch(`${API}/api/building-permits/series`)
-      .then((r) => r.json())
-      .then((d) => { setSeries(d.series ?? {}); setLoading(false); })
-      .catch((e) => { setError(e.message); setLoading(false); });
-  }, []);
+  const q = useQuery({ queryKey: ["building-permits"], queryFn: () => api.get("/api/building-permits/series") });
+  const series = q.data?.series ?? {};
+  const loading = q.isPending;
+  const error = q.error?.message ?? null;
 
   const keys = Object.keys(series);
   const shown = active ?? new Set(keys);

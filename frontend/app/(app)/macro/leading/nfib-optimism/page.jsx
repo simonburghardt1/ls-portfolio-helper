@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import LineChart from "@/app/components/LineChart";
 import PageHeader from "@/app/components/PageHeader";
 import Panel from "@/app/components/Panel";
@@ -12,7 +13,7 @@ import Page from "@/app/components/Page";
 import StateMessage from "@/app/components/StateMessage";
 import SeriesLegend from "@/app/components/SeriesLegend";
 import { toggleKeepOne } from "@/app/components/SeriesCards";
-import { API, authFetch } from "@/app/lib/api";
+import { api } from "@/app/lib/api";
 import { MACRO_RANGES, rangeFrom, latestLegend } from "@/app/lib/macro";
 import { useAuthStore } from "@/app/store/authStore";
 
@@ -111,36 +112,24 @@ const toDatasets = (series, ids) =>
 
 // ── Components tab ─────────────────────────────────────────────────────────────
 
+/** Loads one NFIB endpoint; refresh() POSTs the matching re-fetch and reloads it. */
+function useNfib(path, refreshPath, onRefreshed) {
+  const queryClient = useQueryClient();
+  const q = useQuery({ queryKey: ["nfib", path], queryFn: () => api.get(path) });
+  const refresh = useMutation({
+    mutationFn: () => api.post(refreshPath),
+    onSuccess: () => { onRefreshed?.(); return queryClient.invalidateQueries({ queryKey: ["nfib"] }); },
+  });
+  const error = q.error?.message ?? refresh.error?.message ?? null;
+  return { series: q.data?.series ?? {}, loading: q.isPending, error, refresh: () => refresh.mutate(), refreshing: refresh.isPending };
+}
+
 function ComponentsTab() {
-  const [series, setSeries]           = useState({});
-  const [loading, setLoading]         = useState(true);
-  const [error, setError]             = useState(null);
   const [range, setRange]             = useState("10Y");
   const [active, setActive]           = useState(null); // null = all components shown
   const [showLeading, setShowLeading] = useState(true);
-  const [refreshing, setRefreshing]   = useState(false);
-
-  function load() {
-    return authFetch(`${API}/api/nfib/components`)
-      .then((r) => r.json())
-      .then((d) => { setSeries(d.series ?? {}); setActive(null); setLoading(false); })
-      .catch((e) => { setError(e.message); setLoading(false); });
-  }
-
-  useEffect(() => { load(); }, []);
-
-  async function handleRefresh() {
-    setRefreshing(true);
-    try {
-      const res = await authFetch(`${API}/api/nfib/refresh`, { method: "POST" });
-      if (!res.ok) throw new Error("Refresh failed");
-      await load();
-    } catch (e) {
-      setError(e.message);
-    } finally {
-      setRefreshing(false);
-    }
-  }
+  const { series, loading, error, refresh: handleRefresh, refreshing } =
+    useNfib("/api/nfib/components", "/api/nfib/refresh", () => setActive(null));
 
   if (loading) return <StateMessage kind="loading" />;
   if (error)   return <StateMessage kind="error">{error}</StateMessage>;
@@ -201,66 +190,33 @@ function ComponentsTab() {
 // ── Shared geo breakdown tab (used by both Industries and Regions) ─────────────
 //
 // Props:
-//   indexUrl      – endpoint returning {series: {id → {dates,values,label,color}}}
-//   componentsUrl – function(selectedId) → endpoint returning same shape
-//   refreshUrl    – POST endpoint to force re-fetch
+//   indexPath      – endpoint returning {series: {id → {dates,values,label,color}}}
+//   componentsPath – function(selectedId) → endpoint returning same shape
+//   refreshPath    – POST endpoint to force re-fetch
 //   emptyMessage  – string shown before first fetch
 //   groupLabel    – "Industry" / "Region"
 
-function GeoBreakdownTab({ indexUrl, componentsUrl, refreshUrl, emptyMessage, groupLabel }) {
-  const [series, setSeries]         = useState({});
-  const [loading, setLoading]       = useState(true);
-  const [error, setError]           = useState(null);
+function GeoBreakdownTab({ indexPath, componentsPath, refreshPath, emptyMessage, groupLabel }) {
   const [range, setRange]           = useState("10Y");
   const [active, setActive]         = useState(null);
-  const [refreshing, setRefreshing] = useState(false);
+  const [picked, setPicked]         = useState(null);
+  const [compActive, setCompActive] = useState(null);
+  const { series, loading, error, refresh: handleRefresh, refreshing } =
+    useNfib(indexPath, refreshPath, () => setActive(null));
 
-  const [selected, setSelected]       = useState(null);
-  const [compSeries, setCompSeries]   = useState({});
-  const [compActive, setCompActive]   = useState(null);
-  const [compLoading, setCompLoading] = useState(true);
-  const [compError, setCompError]     = useState(null);
-
-  function load() {
-    return authFetch(indexUrl)
-      .then((r) => r.json())
-      .then((d) => {
-        const s = d.series ?? {};
-        setSeries(s);
-        setActive(null);
-        setSelected((prev) => prev ?? Object.keys(s)[0] ?? null);
-        setLoading(false);
-      })
-      .catch((e) => { setError(e.message); setLoading(false); });
-  }
-
-  useEffect(() => { load(); }, []);
+  const selected = picked ?? Object.keys(series)[0] ?? null;
+  const compQ = useQuery({
+    queryKey: ["nfib", componentsPath(selected)],
+    queryFn: () => api.get(componentsPath(selected)),
+    enabled: Boolean(selected),
+  });
+  const compSeries  = compQ.data?.series ?? {};
+  const compLoading = compQ.isPending;
+  const compError   = compQ.error?.message ?? null;
 
   function select(id) {
-    setSelected(id);
-    setCompLoading(true);
-    setCompError(null);
-  }
-
-  useEffect(() => {
-    if (!selected) return;
-    authFetch(componentsUrl(selected))
-      .then((r) => r.json())
-      .then((d) => { setCompSeries(d.series ?? {}); setCompActive(null); setCompLoading(false); })
-      .catch((e) => { setCompError(e.message); setCompLoading(false); });
-  }, [selected]);
-
-  async function handleRefresh() {
-    setRefreshing(true);
-    try {
-      const res = await authFetch(refreshUrl, { method: "POST" });
-      if (!res.ok) throw new Error("Refresh failed");
-      await load();
-    } catch (e) {
-      setError(e.message);
-    } finally {
-      setRefreshing(false);
-    }
+    setPicked(id);
+    setCompActive(null);
   }
 
   if (loading) return <StateMessage kind="loading" />;
@@ -322,9 +278,9 @@ function GeoBreakdownTab({ indexUrl, componentsUrl, refreshUrl, emptyMessage, gr
 function IndustriesTab() {
   return (
     <GeoBreakdownTab
-      indexUrl={`${API}/api/nfib/industries`}
-      componentsUrl={(id) => `${API}/api/nfib/industries/${id}/components`}
-      refreshUrl={`${API}/api/nfib/refresh-industries`}
+      indexPath="/api/nfib/industries"
+      componentsPath={(id) => `/api/nfib/industries/${id}/components`}
+      refreshPath="/api/nfib/refresh-industries"
       emptyMessage="No industry data yet."
       groupLabel="Industry"
     />
@@ -334,9 +290,9 @@ function IndustriesTab() {
 function RegionsTab() {
   return (
     <GeoBreakdownTab
-      indexUrl={`${API}/api/nfib/regions`}
-      componentsUrl={(id) => `${API}/api/nfib/regions/${id}/components`}
-      refreshUrl={`${API}/api/nfib/refresh-regions`}
+      indexPath="/api/nfib/regions"
+      componentsPath={(id) => `/api/nfib/regions/${id}/components`}
+      refreshPath="/api/nfib/refresh-regions"
       emptyMessage="No regional data yet."
       groupLabel="Region"
     />

@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import LineChart from "@/app/components/LineChart";
 import Page from "@/app/components/Page";
 import PageHeader from "@/app/components/PageHeader";
@@ -12,7 +13,7 @@ import InfoTip from "@/app/components/InfoTip";
 import StateMessage from "@/app/components/StateMessage";
 import SeriesLegend from "@/app/components/SeriesLegend";
 import { toggleKeepOne } from "@/app/components/SeriesCards";
-import { API, authFetch } from "@/app/lib/api";
+import { api } from "@/app/lib/api";
 import { fmtPct, signColor } from "@/app/lib/format";
 
 
@@ -44,29 +45,19 @@ export default function GdpPage() {
   const [tab, setTab] = useState("gdp");
   const [activeLags, setActiveLags] = useState(new Set(Object.keys(LAGS)));
 
-  const [series, setSeries] = useState(null);
-  const [unit, setUnit] = useState("");
-  const [correlation, setCorrelation] = useState(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(null);
-
-  function changeRegion(r) {
-    setRegion(r);
-    setLoading(true);
-    setError(null);
-    setSeries(null);
-    setUnit("");
-    setCorrelation(null);
-  }
-
-  useEffect(() => {
-    Promise.all([
-      authFetch(`${API}/api/gdp/series?region=${region}`).then((r) => r.json()),
-      authFetch(`${API}/api/gdp/market-correlation?region=${region}`).then((r) => r.json()),
-    ])
-      .then(([s, c]) => { setSeries(s.series); setUnit(s.unit ?? ""); setCorrelation(c); setLoading(false); })
-      .catch((e) => { setError(e.message); setLoading(false); });
-  }, [region]);
+  // One query per tab, so a failing market-data source can't blank the GDP tab (as on Debt).
+  const seriesQ = useQuery({ queryKey: ["gdp-series", region], queryFn: () => api.get(`/api/gdp/series?region=${region}`) });
+  const corrQ = useQuery({
+    queryKey: ["gdp-correlation", region],
+    queryFn: () => api.get(`/api/gdp/market-correlation?region=${region}`),
+    enabled: tab === "correlation",
+  });
+  const series = seriesQ.data?.series ?? null;
+  const unit = seriesQ.data?.unit ?? "";
+  const correlation = corrQ.data ?? null;
+  const active = tab === "correlation" ? corrQ : seriesQ;
+  const loading = active.isPending && active.fetchStatus !== "idle";
+  const error = active.error?.message ?? null;
 
   const nominal = series?.nominal;
   const real    = series?.real;
@@ -77,7 +68,7 @@ export default function GdpPage() {
       <PageHeader
         title="GDP"
         subtitle="Gross Domestic Product, quarterly, seasonally adjusted annual rate."
-        actions={<Select label="Region" value={region} onChange={changeRegion} options={REGIONS} />}
+        actions={<Select label="Region" value={region} onChange={setRegion} options={REGIONS} />}
       />
 
       <Tabs

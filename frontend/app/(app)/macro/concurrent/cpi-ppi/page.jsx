@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useState, useMemo } from "react";
+import { useState, useMemo } from "react";
+import { useQuery } from "@tanstack/react-query";
 import {
   BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip,
   ResponsiveContainer, ReferenceLine, Cell,
@@ -17,7 +18,7 @@ import SeriesCards from "@/app/components/SeriesCards";
 import InfoTip from "@/app/components/InfoTip";
 import DistributionHistogram from "@/app/components/DistributionHistogram";
 import DistributionStats from "@/app/components/DistributionStats";
-import { API, authFetch } from "@/app/lib/api";
+import { api } from "@/app/lib/api";
 import { heatColor } from "@/app/lib/heat";
 import { fmtMonth, fmtPctPoints } from "@/app/lib/format";
 
@@ -312,26 +313,15 @@ function InsightsTab({ insights, components }) {
 
 export default function CpiPpiPage() {
   const [tab,        setTab]        = useState("overview");
-  const [series,     setSeries]     = useState({});
-  const [components, setComponents] = useState({});
-  const [insights,   setInsights]   = useState(null);
-  const [loading,    setLoading]    = useState(true);
-  const [error,      setError]      = useState(null);
-
-  useEffect(() => {
-    Promise.all([
-      authFetch(`${API}/api/cpi-ppi/series`).then((r) => r.json()),
-      authFetch(`${API}/api/cpi-ppi/components`).then((r) => r.json()),
-      authFetch(`${API}/api/cpi-ppi/insights`).then((r) => r.json()),
-    ])
-      .then(([s, c, ins]) => {
-        setSeries(s.series ?? {});
-        setComponents(c.components ?? {});
-        setInsights(ins);
-        setLoading(false);
-      })
-      .catch((e) => { setError(e.message); setLoading(false); });
-  }, []);
+  const seriesQ     = useQuery({ queryKey: ["cpi-ppi", "series"], queryFn: () => api.get("/api/cpi-ppi/series") });
+  const componentsQ = useQuery({ queryKey: ["cpi-ppi", "components"], queryFn: () => api.get("/api/cpi-ppi/components") });
+  const insightsQ   = useQuery({ queryKey: ["cpi-ppi", "insights"], queryFn: () => api.get("/api/cpi-ppi/insights") });
+  const queries = [seriesQ, componentsQ, insightsQ];
+  const series     = seriesQ.data?.series ?? {};
+  const components = componentsQ.data?.components ?? {};
+  const insights   = insightsQ.data ?? null;
+  const loading = queries.some((q) => q.isPending);
+  const error   = queries.find((q) => q.error)?.error?.message ?? null;
 
   return (
     <Page>

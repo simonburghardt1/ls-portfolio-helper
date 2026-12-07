@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import LineChart from "@/app/components/LineChart";
 import Page from "@/app/components/Page";
@@ -10,7 +11,7 @@ import Button from "@/app/components/Button";
 import StateMessage from "@/app/components/StateMessage";
 import SeriesLegend from "@/app/components/SeriesLegend";
 import { toggleKeepOne } from "@/app/components/SeriesCards";
-import { API, authFetch } from "@/app/lib/api";
+import { api } from "@/app/lib/api";
 import { MACRO_RANGES, rangeFrom, latestLegend } from "@/app/lib/macro";
 
 
@@ -44,18 +45,13 @@ function trendLine(dates, values, color) {
 }
 
 export default function ConsumerConfidencePage() {
-  const [series, setSeries]   = useState({});
-  const [loading, setLoading] = useState(true);
-  const [error, setError]     = useState(null);
   const [range, setRange]     = useState("20Y");
   const [active, setActive]   = useState(null); // null = all series shown
 
-  useEffect(() => {
-    authFetch(`${API}/api/consumer-confidence/series`)
-      .then((r) => r.json())
-      .then((d) => { setSeries(d.series ?? {}); setLoading(false); })
-      .catch((e) => { setError(e.message); setLoading(false); });
-  }, []);
+  const q = useQuery({ queryKey: ["consumer-confidence"], queryFn: () => api.get("/api/consumer-confidence/series") });
+  const series = q.data?.series ?? {};
+  const loading = q.isPending;
+  const error = q.error?.message ?? null;
 
   const keys = Object.keys(series);
   const shown = active ?? new Set(keys);

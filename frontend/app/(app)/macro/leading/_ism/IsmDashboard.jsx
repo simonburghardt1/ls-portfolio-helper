@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { useQueries, useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import LineChart from "@/app/components/LineChart";
 import Page from "@/app/components/Page";
@@ -14,7 +15,7 @@ import DataTable from "@/app/components/DataTable";
 import StateMessage from "@/app/components/StateMessage";
 import SeriesLegend from "@/app/components/SeriesLegend";
 import { toggleKeepOne } from "@/app/components/SeriesCards";
-import { API, authFetch } from "@/app/lib/api";
+import { api } from "@/app/lib/api";
 import { latestLegend } from "@/app/lib/macro";
 import IsmMarketView from "./IsmMarketView";
 import { MONTHS, fmtMonth } from "@/app/lib/format";
@@ -47,41 +48,41 @@ function rangeFrom(years) {
   return { from: from.toISOString().slice(0, 10), to: new Date().toISOString().slice(0, 10) };
 }
 
+const EMPTY_RANKINGS = { dates: [], industries: [], scores: {} };
+
+/** Query options for one component's industry rankings; a failed request counts as no data. */
+function rankingsQuery(kind, component, enabled) {
+  return {
+    queryKey: ["ism", kind, "rankings", component],
+    queryFn: () => api.get(`/api/ism/${kind}/rankings?component=${component}`).catch(() => EMPTY_RANKINGS),
+    enabled,
+  };
+}
+
 export default function IsmDashboard({ config }) {
   const { kind } = config;
-  const base = `${API}/api/ism/${kind}`;
+  const base = `/api/ism/${kind}`;
 
-  const [series, setSeries]   = useState(null);
-  const [labels, setLabels]   = useState({});
   const [active, setActive]   = useState(() => new Set(config.defaultActive));
   const [range, setRange]     = useState("5Y");
   const [tab, setTab]         = useState("chart");
-  const [loading, setLoading] = useState(true);
-  const [error, setError]     = useState(null);
 
-  // Rankings: map of component → API response, loaded on first visit of the tab
-  const [allRankings, setAllRankings] = useState(null);
-
-  useEffect(() => {
-    authFetch(`${base}/series`)
-      .then((r) => r.json())
-      .then((d) => { setSeries(d.series); setLabels(d.labels); setLoading(false); })
-      .catch((e) => { setError(e.message); setLoading(false); });
-  }, [base]);
+  const seriesQ = useQuery({ queryKey: ["ism", kind, "series"], queryFn: () => api.get(`${base}/series`) });
+  const series  = seriesQ.data?.series ?? null;
+  const labels  = seriesQ.data?.labels ?? {};
+  const loading = seriesQ.isPending;
+  const error   = seriesQ.error?.message ?? null;
 
   const components = series ? Object.keys(series) : Object.keys(config.colors);
 
-  useEffect(() => {
-    if (tab !== "rankings" || allRankings !== null) return;
-    Promise.all(
-      components.map((col) =>
-        authFetch(`${base}/rankings?component=${col}`)
-          .then((r) => r.json())
-          .then((d) => [col, d])
-          .catch(() => [col, { dates: [], industries: [], scores: {} }])
-      )
-    ).then((results) => setAllRankings(Object.fromEntries(results)));
-  }, [tab, allRankings, components, base]);
+  // Rankings: component → API response, loaded on the first visit of the tab. A component whose
+  // rankings fail shows as empty rather than failing the tab.
+  const rankingQs = useQueries({
+    queries: components.map((col) => rankingsQuery(kind, col, tab === "rankings")),
+  });
+  const allRankings = rankingQs.every((q) => q.isSuccess)
+    ? Object.fromEntries(components.map((col, i) => [col, rankingQs[i].data]))
+    : null;
 
   if (loading) return <Page><StateMessage kind="loading" /></Page>;
   if (error)   return <Page><StateMessage kind="error">{error}</StateMessage></Page>;
@@ -147,9 +148,9 @@ export default function IsmDashboard({ config }) {
 
           {tab === "market" && <IsmMarketView kind={kind} />}
 
-          {tab === "comments" && <IndustryCommentsView base={base} components={components} />}
+          {tab === "comments" && <IndustryCommentsView base={base} kind={kind} />}
 
-          {tab === "report" && <FullReportView base={base} />}
+          {tab === "report" && <FullReportView base={base} kind={kind} />}
         </>
       )}
     </Page>
@@ -390,35 +391,25 @@ function ComponentRankHeatmap({ data }) {
 
 // ── Industry Comments Tab ──────────────────────────────────────────────────────
 
-function IndustryCommentsView({ base }) {
-  const [industries, setIndustries] = useState(null);
-  const [industry, setIndustry]     = useState(null);
-  const [history, setHistory]       = useState(null); // { industry, rows }
+function IndustryCommentsView({ base, kind }) {
+  const [picked, setIndustry] = useState(null);
 
-  // Industry list from the PMI rankings
-  useEffect(() => {
-    authFetch(`${base}/rankings?component=pmi`)
-      .then((r) => r.json())
-      .then((d) => {
-        const list = (d.industries || []).sort();
-        setIndustries(list);
-        setIndustry((prev) => prev ?? list[0] ?? null);
-      })
-      .catch(() => setIndustries([]));
-  }, [base]);
+  // Industry list from the PMI rankings (same cache entry as the Rankings tab)
+  const pmiQ = useQuery(rankingsQuery(kind, "pmi", true));
+  const industries = pmiQ.data ? [...(pmiQ.data.industries || [])].sort() : null;
+  const industry = picked ?? industries?.[0] ?? null;
 
-  useEffect(() => {
-    if (!industry) return;
-    authFetch(`${base}/industry-history?industry=${encodeURIComponent(industry)}&component=pmi`)
-      .then((r) => r.json())
-      .then((d) => setHistory({ industry, rows: d.rows ?? [] }))
-      .catch(() => setHistory({ industry, rows: [] }));
-  }, [base, industry]);
+  const historyQ = useQuery({
+    queryKey: ["ism", kind, "industry-history", industry],
+    queryFn: () => api.get(`${base}/industry-history?industry=${encodeURIComponent(industry)}&component=pmi`).catch(() => ({ rows: [] })),
+    enabled: Boolean(industry),
+  });
+  const history = { rows: historyQ.data?.rows ?? [] };
 
   if (industries === null) return <StateMessage kind="loading" />;
   if (industries.length === 0) return <StateMessage>No rankings data yet. Fetch the latest ISM report on the admin page first.</StateMessage>;
 
-  const loadingRows = history?.industry !== industry;
+  const loadingRows = historyQ.isPending;
 
   return (
     <Panel
@@ -457,35 +448,28 @@ function IndustryCommentsView({ base }) {
 
 // ── Full Report Tab ────────────────────────────────────────────────────────────
 
-function FullReportView({ base }) {
-  const [dates, setDates]       = useState(null);
-  const [selected, setSelected] = useState(null);
-  const [report, setReport]     = useState(null); // { date, html, source_url } or { date, error }
-  const [error, setError]       = useState(null);
+function FullReportView({ base, kind }) {
+  const [picked, setSelected] = useState(null);
 
-  useEffect(() => {
-    authFetch(`${base}/reports`)
-      .then((r) => r.json())
-      .then((d) => {
-        setDates(d.dates || []);
-        if (d.dates?.length) setSelected(d.dates[0]); // newest first
-      })
-      .catch((e) => setError(e.message));
-  }, [base]);
+  const datesQ = useQuery({ queryKey: ["ism", kind, "reports"], queryFn: () => api.get(`${base}/reports`) });
+  const dates = datesQ.data ? datesQ.data.dates || [] : null;
+  const selected = picked ?? dates?.[0] ?? null; // newest first
+  const error = datesQ.error?.message ?? null;
 
-  useEffect(() => {
-    if (!selected) return;
-    authFetch(`${base}/reports/${selected}`)
-      .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`))))
-      .then((d) => setReport({ ...d, date: selected }))
-      .catch((e) => setReport({ date: selected, error: e.message }));
-  }, [base, selected]);
+  const reportQ = useQuery({
+    queryKey: ["ism", kind, "report", selected],
+    queryFn: () => api.get(`${base}/reports/${selected}`),
+    enabled: Boolean(selected),
+  });
 
   if (error) return <StateMessage kind="error">{error}</StateMessage>;
   if (dates === null) return <StateMessage kind="loading" />;
   if (dates.length === 0) return <StateMessage>No full reports stored yet. Import ISM reports on the admin page first.</StateMessage>;
 
-  const current = report?.date === selected ? report : null;
+  // { date, html, source_url } or { date, error }; null while loading
+  const current = reportQ.isPending ? null
+    : reportQ.error ? { date: selected, error: reportQ.error.message }
+    : { ...reportQ.data, date: selected };
 
   return (
     <>

@@ -1,12 +1,13 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useMemo, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import KpiCard from "@/app/components/KpiCard";
 import LineChart from "@/app/components/LineChart";
 import Button from "@/app/components/Button";
 import PageHeader from "@/app/components/PageHeader";
 import Page from "@/app/components/Page";
-import { API, authFetch } from "@/app/lib/api";
+import { api } from "@/app/lib/api";
 
 const KPI_GROUPS = ["Yields", "Inflation", "Employment"];
 
@@ -19,51 +20,33 @@ function getVisibleRange(button) {
 }
 
 export default function DashboardPage() {
-  const [kpis, setKpis] = useState([]);
   const [selectedSeriesId, setSelectedSeriesId] = useState("US_CPI_YOY");
-  const [chartSeries, setChartSeries] = useState(null);
-  const [status, setStatus] = useState("Loading...");
   const [selectedRange, setSelectedRange] = useState("5Y");
   const [visibleRange, setVisibleRange] = useState(() => getVisibleRange("5Y"));
 
-  async function loadKpis() {
-    const res = await authFetch(`${API}/api/macro/kpis`);
-    const data = await res.json();
-    setKpis(data.kpis || []);
-  }
+  const kpisQ = useQuery({ queryKey: ["macro-kpis"], queryFn: () => api.get("/api/macro/kpis") });
+  const seriesQ = useQuery({
+    queryKey: ["macro-series", selectedSeriesId],
+    queryFn: () => api.get(`/api/macro/series/${selectedSeriesId}?range=MAX`),
+    placeholderData: (prev) => prev, // keep the current chart until the next series arrives
+  });
+  const kpis = kpisQ.data?.kpis ?? [];
+  const chartSeries = seriesQ.data ?? null;
 
-  async function loadSeries(seriesId) {
-    const res = await authFetch(`${API}/api/macro/series/${seriesId}?range=MAX`);
-    const data = await res.json();
-    setChartSeries(data);
-  }
-
-  async function loadData(seriesId = selectedSeriesId) {
-    try {
-      setStatus("Loading...");
-      await Promise.all([loadKpis(), loadSeries(seriesId)]);
-      setStatus("Live");
-    } catch (e) {
-      console.error(e);
-      setStatus("Error");
-    }
-  }
-
-  useEffect(() => { loadData(selectedSeriesId); }, []);
-
-  async function handleCardClick(seriesId) {
-    setSelectedSeriesId(seriesId);
-    try {
-      await loadSeries(seriesId);
-    } catch (e) {
-      console.error(e);
-    }
-  }
+  const status = kpisQ.isError || seriesQ.isError ? "Error" : kpisQ.isFetching || seriesQ.isFetching ? "Loading..." : "Live";
+  const refresh = () => { kpisQ.refetch(); seriesQ.refetch(); };
 
   function handleRangeClick(range) {
     setSelectedRange(range);
     setVisibleRange(getVisibleRange(range));
   }
+
+  const datasets = useMemo(() => chartSeries ? [{
+    label: chartSeries.name,
+    data: chartSeries.values,
+    borderColor: "var(--chart-1)",
+    borderWidth: 2,
+  }] : null, [chartSeries]);
 
   const grouped = KPI_GROUPS.map((g) => ({
     label: g,
@@ -86,7 +69,7 @@ export default function DashboardPage() {
             style={{ marginBottom: 0 }}
           />
           <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-            <Button variant="secondary" onClick={() => loadData(selectedSeriesId)}>
+            <Button variant="secondary" onClick={refresh}>
               Refresh
             </Button>
             <div style={{
@@ -119,7 +102,7 @@ export default function DashboardPage() {
                   decimals={k.decimals}
                   change={k.change}
                   good_direction={k.good_direction}
-                  onClick={handleCardClick}
+                  onClick={setSelectedSeriesId}
                   isSelected={selectedSeriesId === k.id}
                 />
               ))}
@@ -168,12 +151,7 @@ export default function DashboardPage() {
             <LineChart
               dates={chartSeries.dates}
               visibleRange={visibleRange}
-              datasets={[{
-                label: chartSeries.name,
-                data: chartSeries.values,
-                borderColor: "var(--chart-1)",
-                borderWidth: 2,
-              }]}
+              datasets={datasets}
             />
           ) : (
             <div style={{ color: "var(--text-muted)", height: 380, display: "flex", alignItems: "center", justifyContent: "center" }}>

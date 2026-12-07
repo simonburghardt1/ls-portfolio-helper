@@ -1,6 +1,7 @@
 "use client";
 
-import { useState, useEffect, useMemo } from "react";
+import { useState, useMemo } from "react";
+import { useQuery } from "@tanstack/react-query";
 import PageHeader from "@/app/components/PageHeader";
 import Panel from "@/app/components/Panel";
 import Button from "@/app/components/Button";
@@ -10,7 +11,7 @@ import StateMessage from "@/app/components/StateMessage";
 import RegimeChart, { REGIME_CONFIG, REGIME_COLORS } from "@/app/components/RegimeChart";
 import { scoreToRegime, lastNonNull, getCurrentRegimeInfo } from "@/app/lib/regime";
 import Page from "@/app/components/Page";
-import { API, authFetch } from "@/app/lib/api";
+import { api } from "@/app/lib/api";
 
 
 const DEFAULT_WEIGHTS = { bmsb: 0.30, breadth: 0.28, vix: 0.17, credit: 0.25 };
@@ -110,9 +111,6 @@ function recomputeComposite(data, weights) {
 
 export default function MarketRegimePage() {
   const [index,    setIndex]    = useState("SPY");
-  const [data,     setData]     = useState(null);
-  const [loading,  setLoading]  = useState(true);
-  const [error,    setError]    = useState(null);
   const [period,   setPeriod]   = useState("1Y");
   const [logScale, setLogScale] = useState(false);
 
@@ -124,13 +122,10 @@ export default function MarketRegimePage() {
     ([k, v]) => Math.abs(v - DEFAULT_WEIGHTS[k]) < 0.001
   );
 
-  useEffect(() => {
-    authFetch(`${API}/api/market/regime?index=${index}`)
-      .then((r) => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json(); })
-      .then(setData)
-      .catch((e) => setError(e.message))
-      .finally(() => setLoading(false));
-  }, [index]);
+  const regimeQ = useQuery({ queryKey: ["market-regime", index], queryFn: () => api.get(`/api/market/regime?index=${index}`) });
+  const data = regimeQ.data ?? null;
+  const loading = regimeQ.isPending;
+  const error = regimeQ.error?.message ?? null;
 
   const computedData = useMemo(() => {
     if (!data) return null;
@@ -169,8 +164,6 @@ export default function MarketRegimePage() {
   function changeIndex(k) {
     if (k === index) return;
     setIndex(k);
-    setLoading(true);
-    setError(null);
   }
 
   function handleOpenWeights() {

@@ -11,7 +11,7 @@ function toIso(t) {
 }
 
 /** True when every date falls on the 1st of a month (monthly, quarterly or annual data). */
-export function isMonthly(dates) {
+function isMonthly(dates) {
   return dates?.length > 1 && dates.every((d) => typeof d === "string" && d.endsWith("-01"));
 }
 

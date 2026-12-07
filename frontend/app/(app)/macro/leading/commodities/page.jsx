@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import LineChart from "@/app/components/LineChart";
 import Page from "@/app/components/Page";
 import PageHeader from "@/app/components/PageHeader";
@@ -10,7 +11,7 @@ import Select from "@/app/components/Select";
 import StateMessage from "@/app/components/StateMessage";
 import DistributionHistogram from "@/app/components/DistributionHistogram";
 import DistributionStats from "@/app/components/DistributionStats";
-import { API, authFetch } from "@/app/lib/api";
+import { api } from "@/app/lib/api";
 import { rangeFrom } from "@/app/lib/macro";
 import { fmtPctPoints } from "@/app/lib/format";
 
@@ -60,33 +61,21 @@ function weeklyReturns(dates, closes) {
 
 
 export default function CommodityPricesPage() {
-  const [list, setList] = useState({});
-  const [commodity, setCommodity] = useState(null);
-  const [series, setSeries] = useState(null); // { commodity, label, dates, closes }
+  const [picked, setCommodity] = useState(null);
   const [range, setRange] = useState("5Y");
   const [freq, setFreq] = useState("weekly");
-  const [error, setError] = useState(null);
 
-  useEffect(() => {
-    authFetch(`${API}/api/commodities/list`)
-      .then((r) => r.json())
-      .then((d) => {
-        setList(d);
-        const first = Object.keys(d)[0];
-        if (first) setCommodity(first);
-      })
-      .catch((e) => setError(e.message));
-  }, []);
+  const listQ = useQuery({ queryKey: ["commodities-list"], queryFn: () => api.get("/api/commodities/list") });
+  const list = listQ.data ?? {};
+  const commodity = picked ?? Object.keys(list)[0] ?? null;
+  const pricesQ = useQuery({
+    queryKey: ["commodity-prices", commodity],
+    queryFn: () => api.get(`/api/commodities/prices?commodity=${commodity}`),
+    enabled: Boolean(commodity),
+  });
+  const error = listQ.error?.message ?? pricesQ.error?.message ?? null;
 
-  useEffect(() => {
-    if (!commodity) return;
-    authFetch(`${API}/api/commodities/prices?commodity=${commodity}`)
-      .then((r) => r.json())
-      .then((d) => setSeries({ ...d, commodity }))
-      .catch((e) => setError(e.message));
-  }, [commodity]);
-
-  const current = series?.commodity === commodity ? series : null;
+  const current = pricesQ.data ?? null; // { label, dates, closes } of the selected commodity
   const visibleRange = rangeFrom(RANGES.find((r) => r.label === range)?.years);
 
   // The distribution covers the same range as the price chart
