@@ -10,6 +10,7 @@ import Button from "@/app/components/Button";
 import DataTable from "@/app/components/DataTable";
 import StateMessage from "@/app/components/StateMessage";
 import { API, CellInput, fmtDate, fmtUsd } from "./shared";
+import { chartLocalization } from "@/app/lib/chartLocale";
 
 const PERIODS = [
   { label: "1Y", years: 1 },
@@ -90,6 +91,7 @@ export default function EquityCurveTab() {
 
     const opts = (el) => ({
       layout: { background: { type: ColorType.Solid, color: "transparent" }, textColor: "#9ca3af" },
+      localization: chartLocalization(),
       grid: { vertLines: { color: "rgba(55,65,81,0.35)" }, horzLines: { color: "rgba(55,65,81,0.35)" } },
       crosshair: { mode: CrosshairMode.Normal },
       rightPriceScale: { borderColor: "#374151" },

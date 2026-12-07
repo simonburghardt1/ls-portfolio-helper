@@ -2,6 +2,7 @@
 
 import { useEffect, useRef } from "react";
 import { createChart, ColorType, CrosshairMode, HistogramSeries } from "lightweight-charts";
+import { chartLocalization } from "@/app/lib/chartLocale";
 
 // --positive / --negative at 75% (canvas needs a literal colour for the alpha)
 const UP = "rgba(52,211,153,0.75)";
@@ -22,6 +23,7 @@ export default function SignBars({ dates, values, height = 220 }) {
 
     const chart = createChart(el, {
       layout: { background: { type: ColorType.Solid, color: "transparent" }, textColor: "#9ca3af" },
+      localization: chartLocalization(dates),
       grid: { vertLines: { color: "rgba(55,65,81,0.35)" }, horzLines: { color: "rgba(55,65,81,0.35)" } },
       crosshair: { mode: CrosshairMode.Normal },
       rightPriceScale: { borderColor: "#374151" },

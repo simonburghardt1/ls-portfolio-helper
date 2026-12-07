@@ -11,6 +11,7 @@ import {
 } from "lightweight-charts";
 import { resolveColor } from "@/app/lib/cssColor";
 import { fmtDate } from "@/app/lib/format";
+import { chartLocalization } from "@/app/lib/chartLocale";
 
 // Colours passed in (price/overlays/components/regimeColors) may be CSS vars; they are
 // resolved before they reach the canvas. The shading needs alpha, so these stay literal
@@ -164,6 +165,7 @@ export default function RegimeChart({
     // ── Main chart ────────────────────────────────────────────────────────────
     const mc = createChart(mainRef.current, {
       layout: { background: { type: ColorType.Solid, color: "transparent" }, textColor: "#9ca3af" },
+      localization: chartLocalization(dates),
       grid: { vertLines: { color: "rgba(55,65,81,0.35)" }, horzLines: { color: "rgba(55,65,81,0.35)" } },
       crosshair: { mode: CrosshairMode.Normal },
       rightPriceScale: { borderColor: "#374151" },
@@ -206,6 +208,7 @@ export default function RegimeChart({
     // ── Composite score sub-pane ──────────────────────────────────────────────
     const sc = createChart(subRef.current, {
       layout: { background: { type: ColorType.Solid, color: "transparent" }, textColor: "#9ca3af" },
+      localization: chartLocalization(dates),
       grid: { vertLines: { color: "rgba(55,65,81,0.35)" }, horzLines: { visible: false } },
       crosshair: { mode: CrosshairMode.Normal },
       rightPriceScale: { borderColor: "#374151", scaleMargins: { top: 0.1, bottom: 0.1 } },
@@ -250,6 +253,7 @@ export default function RegimeChart({
     // ── Component signals chart ───────────────────────────────────────────────
     const cc = createChart(compRef.current, {
       layout: { background: { type: ColorType.Solid, color: "transparent" }, textColor: "#9ca3af" },
+      localization: chartLocalization(dates),
       grid: { vertLines: { color: "rgba(55,65,81,0.35)" }, horzLines: { visible: false } },
       crosshair: { mode: CrosshairMode.Normal },
       rightPriceScale: { borderColor: "#374151", scaleMargins: { top: 0.05, bottom: 0.05 } },

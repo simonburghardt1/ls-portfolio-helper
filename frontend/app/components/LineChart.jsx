@@ -3,6 +3,7 @@
 import { useEffect, useRef } from "react";
 import { createChart, createSeriesMarkers, ColorType, CrosshairMode, HistogramSeries, LineSeries, PriceScaleMode } from "lightweight-charts";
 import { resolveColor, withAlpha } from "@/app/lib/cssColor";
+import { chartLocalization } from "@/app/lib/chartLocale";
 
 // Colours may be CSS vars ("var(--chart-1)"); the canvas needs them resolved
 const resolveMarkers = (markers) => (markers ?? []).map((m) => (m.color ? { ...m, color: resolveColor(m.color) } : m));
@@ -50,7 +51,7 @@ export default function LineChart({ dates, datasets, visibleRange, referenceLine
       },
       leftPriceScale: { visible: hasLeftAxis, borderColor: "#374151" },
       timeScale: { borderColor: "#374151", timeVisible: true },
-      ...(priceFormatter ? { localization: { priceFormatter } } : {}),
+      localization: chartLocalization(dates ?? datasets[0]?.dates, priceFormatter ? { priceFormatter } : {}),
       width: containerRef.current.clientWidth,
       height,
     });
