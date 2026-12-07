@@ -82,7 +82,7 @@ export default function IsmAdminPage() {
       <p style={{ color: "#9ca3af", fontSize: 14, marginBottom: 24 }}>
         Paste PRNewswire URLs (one per line). Find them by searching Google for:<br />
         <code style={{ background: "var(--bg-surface)", border: "1px solid var(--border)", padding: "4px 8px", borderRadius: 6, color: "#93c5fd", display: "inline-block", marginTop: 6 }}>
-          site:prnewswire.com "ism manufacturing pmi report"
+          {`site:prnewswire.com "ism manufacturing pmi report"`}
         </code>
       </p>
 

@@ -507,7 +507,7 @@ function RegimeWeightCompare({ weights, setWeights, onCompare, comparing, result
             </tbody>
           </table>
           <div style={{ marginTop: 10, fontSize: 11, color: "#4b5563", fontStyle: "italic" }}>
-            ⚠ In-sample metrics only. Higher avg return in "up" regime may reflect data snooping rather than genuine predictive power. Prefer configs with fewer transitions and economically motivated weights.
+            ⚠ In-sample metrics only. Higher avg return in &quot;up&quot; regime may reflect data snooping rather than genuine predictive power. Prefer configs with fewer transitions and economically motivated weights.
           </div>
         </div>
       )}

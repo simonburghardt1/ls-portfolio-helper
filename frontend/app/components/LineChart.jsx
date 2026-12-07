@@ -133,7 +133,10 @@ export default function LineChart({ dates, datasets, visibleRange, referenceLine
       chart.remove();
       chartRef.current = null;
     };
-  }, [dates, datasets, logScale, height, priceFormatter]);
+  // visibleRange and markers are left out on purpose: the two effects below update them
+  // without recreating the chart.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [dates, datasets, logScale, height, priceFormatter, referenceLine]);
 
   // Update visible range without recreating the chart
   useEffect(() => {
