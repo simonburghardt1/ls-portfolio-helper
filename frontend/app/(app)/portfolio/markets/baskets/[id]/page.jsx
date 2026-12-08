@@ -433,7 +433,7 @@ export default function BasketDetailPage() {
                       display: "inline-flex", alignItems: "center", gap: 6, padding: "3px 10px",
                       borderRadius: "var(--radius-full)", fontSize: 12, fontWeight: 600,
                       color: headerRegime.color, border: `1px solid ${headerRegime.color}`,
-                      background: `${headerRegime.color}1f`,
+                      background: `color-mix(in srgb, ${headerRegime.color} 12%, transparent)`,
                     }}
                   >
                     {headerRegime.label}

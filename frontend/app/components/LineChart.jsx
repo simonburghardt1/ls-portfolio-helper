@@ -1,9 +1,10 @@
 "use client";
 
 import { useEffect, useRef } from "react";
-import { createChart, createSeriesMarkers, ColorType, CrosshairMode, HistogramSeries, LineSeries, PriceScaleMode } from "lightweight-charts";
+import { createChart, createSeriesMarkers, HistogramSeries, LineSeries, PriceScaleMode } from "lightweight-charts";
 import { resolveColor, withAlpha } from "@/app/lib/cssColor";
 import { chartLocalization } from "@/app/lib/chartLocale";
+import { chartTheme } from "@/app/lib/chartTheme";
 
 // Colours may be CSS vars ("var(--chart-1)"); the canvas needs them resolved
 const resolveMarkers = (markers) => (markers ?? []).map((m) => (m.color ? { ...m, color: resolveColor(m.color) } : m));
@@ -35,22 +36,11 @@ export default function LineChart({ dates, datasets, visibleRange, referenceLine
 
     const hasLeftAxis = datasets.some((d) => d.priceScaleId === "left");
 
+    const theme = chartTheme({ timeVisible: true });
     const chart = createChart(containerRef.current, {
-      layout: {
-        background: { type: ColorType.Solid, color: "transparent" },
-        textColor: "#9ca3af",
-      },
-      grid: {
-        vertLines: { color: "rgba(55,65,81,0.35)" },
-        horzLines: { color: "rgba(55,65,81,0.35)" },
-      },
-      crosshair: { mode: CrosshairMode.Normal },
-      rightPriceScale: {
-        borderColor: "#374151",
-        mode: logScale ? PriceScaleMode.Logarithmic : PriceScaleMode.Normal,
-      },
-      leftPriceScale: { visible: hasLeftAxis, borderColor: "#374151" },
-      timeScale: { borderColor: "#374151", timeVisible: true },
+      ...theme,
+      rightPriceScale: { ...theme.rightPriceScale, mode: logScale ? PriceScaleMode.Logarithmic : PriceScaleMode.Normal },
+      leftPriceScale: { ...theme.leftPriceScale, visible: hasLeftAxis },
       localization: chartLocalization(dates ?? datasets[0]?.dates, priceFormatter ? { priceFormatter } : {}),
       width: containerRef.current.clientWidth,
       height,
@@ -101,7 +91,7 @@ export default function LineChart({ dates, datasets, visibleRange, referenceLine
       if (allDates.length >= 2) {
         const sorted = [...allDates].sort();
         const refSeries = chart.addSeries(LineSeries, {
-          color: "rgba(156,163,175,0.55)",
+          color: resolveColor("var(--chart-reference)"),
           lineWidth: 2,
           priceLineVisible: false,
           lastValueVisible: false,

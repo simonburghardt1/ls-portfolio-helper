@@ -260,7 +260,7 @@ export default function MarketRegimePage() {
         <div style={{ display: "flex", gap: 14, flexWrap: "wrap" }}>
           {Object.entries(REGIME_CONFIG).map(([key, c]) => (
             <div key={key} style={{ display: "flex", alignItems: "center", gap: 5, fontSize: 12 }}>
-              <div style={{ width: 14, height: 14, borderRadius: 3, background: REGIME_COLORS[key], border: `1px solid ${c.color}80` }} />
+              <div style={{ width: 14, height: 14, borderRadius: 3, background: REGIME_COLORS[key], border: `1px solid color-mix(in srgb, ${c.color} 50%, transparent)` }} />
               <span style={{ color: c.color }}>{c.label}</span>
             </div>
           ))}

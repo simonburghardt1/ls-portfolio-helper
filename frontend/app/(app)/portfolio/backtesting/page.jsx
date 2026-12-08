@@ -39,7 +39,7 @@ const PERIODS = ["1W", "1M", "3M", "6M", "12M"];
 // Trading days per window — same as backend services/portfolio.py summary_returns
 const TF_DAYS = { "1W": 5, "1M": 21, "3M": 63, "6M": 126, "12M": 252 };
 
-const COLORS = { portfolio: "#3b82f6", benchmark: "#f59e0b", compare: "#10b981", regime: "#a78bfa", alt: "#06b6d4" };
+const COLORS = { portfolio: "var(--chart-1)", benchmark: "var(--chart-3)", compare: "var(--chart-2)", regime: "var(--chart-10)", alt: "var(--chart-6)" };
 
 const METHODS = { rebalanced: "Daily rebalanced", buyhold: "Buy & hold" };
 const METHOD_INFO =
@@ -527,7 +527,7 @@ export default function BacktestingPage() {
                   <div style={{ fontSize: 11, color: "var(--text-secondary)", textTransform: "uppercase", letterSpacing: "0.05em", marginBottom: 4 }}>
                     Drawdown ({timeframe})
                   </div>
-                  <LineChart dates={chart.dates} height={150} referenceLine={0} datasets={[{ label: "Drawdown %", data: chart.drawdown, borderColor: "#f2585c", borderWidth: 1.5 }]} />
+                  <LineChart dates={chart.dates} height={150} referenceLine={0} datasets={[{ label: "Drawdown %", data: chart.drawdown, borderColor: "var(--negative)", borderWidth: 1.5 }]} />
                 </div>
               </>
             )}

@@ -2,11 +2,8 @@
 
 import { useState, useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
-import {
-  BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip,
-  ResponsiveContainer, ReferenceLine, Cell,
-} from "recharts";
 import LineChart from "@/app/components/LineChart";
+import SignBars from "@/app/components/SignBars";
 import Page from "@/app/components/Page";
 import PageHeader from "@/app/components/PageHeader";
 import Panel from "@/app/components/Panel";
@@ -56,45 +53,13 @@ function momColor(v) {
 }
 
 /** "+0.30%" — values here are already in percent. */
-// ── Recharts pieces ───────────────────────────────────────────────────────────
+// ── Bar charts: red above the inflation target, green below (module constants — stable for SignBars) ──
 
-const TIP_STYLE = { background: "var(--bg-elevated)", border: "1px solid var(--border)", padding: "8px 12px", fontSize: 12 };
-const AXIS_TICK = { fontSize: 10, fill: "var(--text-secondary)" };
-const GRID = "var(--chart-grid)";
-
-function BarTooltip({ active, payload, label }) {
-  if (!active || !payload?.length) return null;
-  return (
-    <div style={TIP_STYLE}>
-      <div style={{ color: "var(--text-secondary)", marginBottom: 4 }}>{fmtMonth(label)}</div>
-      {payload.map((p) => (
-        <div key={p.dataKey} style={{ color: "var(--text-primary)" }}>
-          {p.name}: <strong style={{ fontFamily: "var(--font-family-mono)" }}>{fmtPctPoints(p.value)}</strong>
-        </div>
-      ))}
-    </div>
-  );
-}
-
-function TimeBars({ data, dataKey, name, colorOf, target }) {
-  return (
-    <ResponsiveContainer width="100%" height={260}>
-      <BarChart data={data} margin={{ left: -10, right: 4, top: 0, bottom: 0 }} barCategoryGap="20%">
-        <CartesianGrid strokeDasharray="3 3" stroke={GRID} />
-        <XAxis dataKey="date" tick={AXIS_TICK} tickLine={false} tickFormatter={fmtMonth} interval={Math.max(0, Math.floor(data.length / 8))} />
-        <YAxis tick={AXIS_TICK} tickLine={false} tickFormatter={(v) => v.toFixed(1) + "%"} />
-        <Tooltip content={<BarTooltip />} cursor={{ fill: "var(--hover-fill)" }} />
-        <ReferenceLine y={0} stroke="var(--border)" />
-        {target != null && (
-          <ReferenceLine y={target} stroke="var(--text-secondary)" strokeDasharray="4 4" label={{ value: "target", fill: "var(--text-secondary)", fontSize: 10, position: "insideTopRight" }} />
-        )}
-        <Bar dataKey={dataKey} name={name}>
-          {data.map((d, i) => <Cell key={i} fill={colorOf(d[dataKey] ?? 0)} fillOpacity={0.8} />)}
-        </Bar>
-      </BarChart>
-    </ResponsiveContainer>
-  );
-}
+const YOY_TARGET_LINE = { value: TARGET_YOY, label: "target" };
+const MOM_TARGET_LINE = { value: TARGET_MOM, label: "target" };
+const yoyBarColor = (v) => (v > TARGET_YOY ? ABOVE : BELOW);
+const momBarColor = (v) => (v > TARGET_MOM ? ABOVE : BELOW);
+const pctAxis = (v) => `${v.toFixed(1)}%`;
 
 // ── Overview Tab ──────────────────────────────────────────────────────────────
 
@@ -118,7 +83,7 @@ function OverviewTab({ series }) {
       months,
       mom: (sel.mom ?? []).slice(start),
       yoy: (sel.yoy ?? []).slice(start),
-      bars: months.map((m, i) => ({ date: m, mom: sel.mom?.[start + i] ?? null, yoy: sel.yoy?.[start + i] ?? null })),
+      barDates: months.map((m) => `${m}-01`),
     };
   }, [sel, range]);
 
@@ -150,10 +115,10 @@ function OverviewTab({ series }) {
 
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(420px, 1fr))", gap: "0 var(--space-4)" }}>
         <Panel title={`${sel.label ?? ""}, YoY %`} titleExtra={<InfoTip text={PACE_INFO} />}>
-          <TimeBars data={span.bars} dataKey="yoy" name={sel.label} target={TARGET_YOY} colorOf={(v) => (v > TARGET_YOY ? ABOVE : BELOW)} />
+          <SignBars dates={span.barDates} values={span.yoy} height={260} colorOf={yoyBarColor} target={YOY_TARGET_LINE} formatValue={pctAxis} />
         </Panel>
         <Panel title={`${sel.label ?? ""}, MoM %`}>
-          <TimeBars data={span.bars} dataKey="mom" name={sel.label} target={TARGET_MOM} colorOf={(v) => (v > TARGET_MOM ? ABOVE : BELOW)} />
+          <SignBars dates={span.barDates} values={span.mom} height={260} colorOf={momBarColor} target={MOM_TARGET_LINE} formatValue={pctAxis} />
         </Panel>
       </div>
 

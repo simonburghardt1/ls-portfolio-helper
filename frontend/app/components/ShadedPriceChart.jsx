@@ -1,10 +1,11 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { createChart, ColorType, CrosshairMode, LineSeries, PriceScaleMode } from "lightweight-charts";
+import { createChart, LineSeries, PriceScaleMode } from "lightweight-charts";
 import { RegimePrimitive, buildRegimeBlocks } from "./RegimeChart";
 import { resolveColor, withAlpha } from "@/app/lib/cssColor";
 import { chartLocalization } from "@/app/lib/chartLocale";
+import { chartTheme } from "@/app/lib/chartTheme";
 import { fmtDate } from "@/app/lib/format";
 
 /**
@@ -27,13 +28,11 @@ export default function ShadedPriceChart({ dates, values, regimes, states, label
 
   useEffect(() => {
     if (!boxRef.current || !dates?.length) return;
+    const theme = chartTheme();
     const chart = createChart(boxRef.current, {
-      layout: { background: { type: ColorType.Solid, color: "transparent" }, textColor: resolveColor("var(--text-secondary)") },
+      ...theme,
       localization: chartLocalization(dates),
-      grid: { vertLines: { color: resolveColor("var(--chart-grid)") }, horzLines: { color: resolveColor("var(--chart-grid)") } },
-      crosshair: { mode: CrosshairMode.Normal },
-      rightPriceScale: { borderColor: resolveColor("var(--border)"), mode: logScale ? PriceScaleMode.Logarithmic : PriceScaleMode.Normal },
-      timeScale: { borderColor: resolveColor("var(--border)") },
+      rightPriceScale: { ...theme.rightPriceScale, mode: logScale ? PriceScaleMode.Logarithmic : PriceScaleMode.Normal },
       width: boxRef.current.clientWidth,
       height,
     });

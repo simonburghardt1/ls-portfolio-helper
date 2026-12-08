@@ -101,7 +101,7 @@ export default function StockRegimePage() {
             style={{
               display: "inline-flex", alignItems: "center", gap: 6, padding: "3px 10px",
               borderRadius: "var(--radius-full)", fontSize: 12, fontWeight: 600,
-              color: regimeCfg.color, border: `1px solid ${regimeCfg.color}`, background: `${regimeCfg.color}1f`,
+              color: regimeCfg.color, border: `1px solid ${regimeCfg.color}`, background: `color-mix(in srgb, ${regimeCfg.color} 12%, transparent)`,
             }}
           >
             {regimeCfg.label}

@@ -35,10 +35,10 @@ const CYCLES = [
   { key: "midterm", label: "Midterm" },
 ];
 
-const AVG_COLOR = "#f59e0b";
-const CURRENT_COLOR = "#60a5fa";
+const AVG_COLOR = "var(--chart-3)";
+const CURRENT_COLOR = "var(--blue-400)";
 // Extra years — avoids the amber (average) and blue (current year) slots
-const COMPARE_COLORS = ["#10b981", "#ec4899", "#a78bfa", "#06b6d4", "#84cc16", "#f97316"];
+const COMPARE_COLORS = ["var(--chart-2)", "var(--chart-8)", "var(--chart-10)", "var(--chart-6)", "var(--chart-9)", "var(--chart-7)"];
 
 // ── Helpers ────────────────────────────────────────────────────────────────────
 
@@ -352,8 +352,8 @@ function SeasonalChart({ model, compare, colorOf, thisYear, showAvg, showCurrent
           {/* y grid + labels */}
           {ticks.map((t) => (
             <g key={t}>
-              <line x1={padL} x2={padL + innerW} y1={y(t)} y2={y(t)} stroke={t === 0 ? "rgba(156,163,175,0.55)" : "rgba(55,65,81,0.35)"} strokeDasharray={t === 0 ? "4 3" : undefined} />
-              <text x={padL + innerW + 8} y={y(t) + 4} fontSize={11} fill="#9ca3af" fontFamily="var(--font-family-mono)">{pct(t, Math.abs(hi - lo) < 0.06 ? 1 : 0)}</text>
+              <line x1={padL} x2={padL + innerW} y1={y(t)} y2={y(t)} stroke={t === 0 ? "var(--chart-reference)" : "var(--chart-grid)"} strokeDasharray={t === 0 ? "4 3" : undefined} />
+              <text x={padL + innerW + 8} y={y(t) + 4} fontSize={11} fill="var(--chart-text)" fontFamily="var(--font-family-mono)">{pct(t, Math.abs(hi - lo) < 0.06 ? 1 : 0)}</text>
             </g>
           ))}
           {/* month grid + labels */}
@@ -362,8 +362,8 @@ function SeasonalChart({ model, compare, colorOf, thisYear, showAvg, showCurrent
             const nextX = m < 11 ? x(monthX[m + 1]) : padL + innerW;
             return (
               <g key={m}>
-                {m > 0 && <line x1={mx} x2={mx} y1={padT} y2={padT + innerH} stroke="rgba(55,65,81,0.35)" />}
-                <text x={(mx + nextX) / 2} y={H - 8} fontSize={11} fill="#9ca3af" textAnchor="middle">{MONTHS[m]}</text>
+                {m > 0 && <line x1={mx} x2={mx} y1={padT} y2={padT + innerH} stroke="var(--chart-grid)" />}
+                <text x={(mx + nextX) / 2} y={H - 8} fontSize={11} fill="var(--chart-text)" textAnchor="middle">{MONTHS[m]}</text>
               </g>
             );
           })}
@@ -385,7 +385,7 @@ function SeasonalChart({ model, compare, colorOf, thisYear, showAvg, showCurrent
           {/* hover crosshair */}
           {hover != null && (
             <g pointerEvents="none">
-              <line x1={x(hover)} x2={x(hover)} y1={padT} y2={padT + innerH} stroke="rgba(229,231,235,0.4)" />
+              <line x1={x(hover)} x2={x(hover)} y1={padT} y2={padT + innerH} stroke="var(--chart-crosshair)" />
               {showAvg && hp.avg != null && <circle cx={x(hover)} cy={y(hp.avg)} r={3.5} fill={AVG_COLOR} />}
               {lines.map((l) => l.values[hover] != null && <circle key={l.key} cx={x(hover)} cy={y(l.values[hover])} r={3.5} fill={l.color} />)}
             </g>
@@ -397,7 +397,7 @@ function SeasonalChart({ model, compare, colorOf, thisYear, showAvg, showCurrent
           style={{
             position: "absolute", top: padT + 4, pointerEvents: "none", zIndex: 5,
             ...(x(hover) > width * 0.6 ? { right: width - x(hover) + 12 } : { left: x(hover) + 12 }),
-            background: "var(--bg-elevated)", border: "1px solid var(--border)", boxShadow: "0 8px 24px rgba(0,0,0,0.35)",
+            background: "var(--bg-elevated)", border: "1px solid var(--border)", boxShadow: "var(--shadow-overlay)",
             padding: "8px 10px", fontSize: 12, minWidth: 170,
           }}
         >

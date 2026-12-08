@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { createChart, ColorType, CrosshairMode, LineSeries } from "lightweight-charts";
+import { createChart, LineSeries } from "lightweight-charts";
 import { authFetch } from "@/app/lib/api";
 import { fmtNum, fmtPct, fmtPctPoints, signColor } from "@/app/lib/format";
 import Panel from "@/app/components/Panel";
@@ -11,6 +11,8 @@ import DataTable from "@/app/components/DataTable";
 import StateMessage from "@/app/components/StateMessage";
 import { API, CellInput, fmtDate, fmtUsd } from "./shared";
 import { chartLocalization } from "@/app/lib/chartLocale";
+import { chartTheme } from "@/app/lib/chartTheme";
+import { resolveColor } from "@/app/lib/cssColor";
 
 const PERIODS = [
   { label: "1Y", years: 1 },
@@ -90,36 +92,32 @@ export default function EquityCurveTab() {
     if (spy?.dates) spy.dates.forEach((d, i) => { spyMap[d] = spy.values[i]; });
 
     const opts = (el) => ({
-      layout: { background: { type: ColorType.Solid, color: "transparent" }, textColor: "#9ca3af" },
+      ...chartTheme(),
       localization: chartLocalization(),
-      grid: { vertLines: { color: "rgba(55,65,81,0.35)" }, horzLines: { color: "rgba(55,65,81,0.35)" } },
-      crosshair: { mode: CrosshairMode.Normal },
-      rightPriceScale: { borderColor: "#374151" },
-      timeScale: { borderColor: "#374151", timeVisible: false },
       width: el.clientWidth,
       height: 240,
     });
     const line = (chart, color, data, extra = {}) =>
-      chart.addSeries(LineSeries, { color, lineWidth: 2, priceLineVisible: false, lastValueVisible: true, ...extra }).setData(data);
+      chart.addSeries(LineSeries, { color: resolveColor(color), lineWidth: 2, priceLineVisible: false, lastValueVisible: true, ...extra }).setData(data);
 
     const [c1, c2, c3] = refs.map((r) => createChart(r.current, opts(r.current)));
 
     // 1 — portfolio value vs cumulative deposits
-    line(c1, "#3b82f6", perf.map((r) => ({ time: r.date, value: r.account_value })), { title: "Value" });
-    line(c1, "#6b7280", perf.map((r) => ({ time: r.date, value: r.capital })), { lineWidth: 1, lineStyle: 2, lastValueVisible: false, title: "Deposits" });
+    line(c1, "var(--chart-1)", perf.map((r) => ({ time: r.date, value: r.account_value })), { title: "Value" });
+    line(c1, "var(--accent)", perf.map((r) => ({ time: r.date, value: r.capital })), { lineWidth: 1, lineStyle: 2, lastValueVisible: false, title: "Deposits" });
 
     // 2 — portfolio vs SPX, both indexed to 100 at the first funded week
     const first = perf.find((r) => (r.account_value ?? 0) > 0);
     if (first) {
-      line(c2, "#3b82f6", perf.filter((r) => r.account_value != null).map((r) => ({ time: r.date, value: Math.round((r.account_value / first.account_value) * 10000) / 100 })), { title: "Portfolio" });
+      line(c2, "var(--chart-1)", perf.filter((r) => r.account_value != null).map((r) => ({ time: r.date, value: Math.round((r.account_value / first.account_value) * 10000) / 100 })), { title: "Portfolio" });
       const spx0 = nearest(spyMap, first.date);
       if (spx0) {
-        line(c2, "#f59e0b", perf.map((r) => { const v = nearest(spyMap, r.date); return v != null ? { time: r.date, value: Math.round((v / spx0) * 10000) / 100 } : null; }).filter(Boolean), { title: "SPX" });
+        line(c2, "var(--chart-3)", perf.map((r) => { const v = nearest(spyMap, r.date); return v != null ? { time: r.date, value: Math.round((v / spx0) * 10000) / 100 } : null; }).filter(Boolean), { title: "SPX" });
       }
     }
 
     // 3 — cumulative realized PnL
-    line(c3, "#f97316", perf.map((r) => ({ time: r.date, value: r.cum_realized })), { title: "Realized" });
+    line(c3, "var(--chart-7)", perf.map((r) => ({ time: r.date, value: r.cum_realized })), { title: "Realized" });
 
     const all = [c1, c2, c3];
     charts.current = all;

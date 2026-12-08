@@ -117,6 +117,14 @@
 
   /* ── Overlays and fine lines ── */
   --chart-grid:     rgba(55, 65, 81, 0.35);    /* grid lines in charts */
+  --chart-text:     #9ca3af;                   /* axis labels in charts */
+  --chart-border:   #374151;                   /* chart axis borders */
+  --chart-reference: rgba(156, 163, 175, 0.55); /* reference lines (0, 50, target) */
+  --chart-crosshair: rgba(229, 231, 235, 0.4); /* hover line in hand-drawn SVG charts */
+  /* Regime shading behind price charts (up / down / ranging) */
+  --regime-up:      rgba(52, 211, 153, 0.45);
+  --regime-down:    rgba(242, 88, 92, 0.5);
+  --regime-ranging: rgba(245, 158, 11, 0.38);
   --shadow-overlay: 0 8px 24px rgba(0, 0, 0, 0.35); /* menus, popovers, chart tooltips */
   --hover-fill:     rgba(139, 144, 150, 0.12); /* hover highlight on a chart column */
   --focus-ring:     rgba(139, 144, 150, 0.35); /* inset outline of a selected card */

@@ -9,7 +9,8 @@ import {
   HistogramSeries,
   PriceScaleMode,
 } from "lightweight-charts";
-import { resolveColor } from "@/app/lib/cssColor";
+import { resolveColor, withAlpha } from "@/app/lib/cssColor";
+import { chartTheme } from "@/app/lib/chartTheme";
 import { fmtDate } from "@/app/lib/format";
 import { chartLocalization } from "@/app/lib/chartLocale";
 
@@ -19,15 +20,15 @@ import { chartLocalization } from "@/app/lib/chartLocale";
 // across every page that renders a discrete regime label + background shading —
 // import these instead of inventing a second copy.
 export const REGIME_COLORS = {
-  up:      "rgba(52, 211, 153, 0.45)",
-  down:    "rgba(242, 88,  92,  0.50)",
-  ranging: "rgba(245, 158,  11, 0.38)",
+  up:      "var(--regime-up)",
+  down:    "var(--regime-down)",
+  ranging: "var(--regime-ranging)",
 };
 
 export const REGIME_CONFIG = {
-  up:      { label: "Uptrend",   color: "#34d399" },
-  down:    { label: "Downtrend", color: "#f2585c" },
-  ranging: { label: "Ranging",   color: "#f59e0b" },
+  up:      { label: "Uptrend",   color: "var(--positive)" },
+  down:    { label: "Downtrend", color: "var(--negative)" },
+  ranging: { label: "Ranging",   color: "var(--caution)" },
 };
 
 // ─── Custom Primitive — regime background fills (moved verbatim from the
@@ -165,12 +166,8 @@ export default function RegimeChart({
 
     // ── Main chart ────────────────────────────────────────────────────────────
     const mc = createChart(mainRef.current, {
-      layout: { background: { type: ColorType.Solid, color: "transparent" }, textColor: "#9ca3af" },
+      ...chartTheme(),
       localization: chartLocalization(dates),
-      grid: { vertLines: { color: "rgba(55,65,81,0.35)" }, horzLines: { color: "rgba(55,65,81,0.35)" } },
-      crosshair: { mode: CrosshairMode.Normal },
-      rightPriceScale: { borderColor: "#374151" },
-      timeScale: { borderColor: "#374151", timeVisible: false },
       width: mainRef.current.clientWidth,
       height: mainHeight,
     });
@@ -186,7 +183,7 @@ export default function RegimeChart({
     });
 
     const priceSeries = mc.addSeries(LineSeries, {
-      color: resolveColor(price.color ?? "#e5e7eb"), lineWidth: 2,
+      color: resolveColor(price.color ?? "var(--text-primary)"), lineWidth: 2,
       priceLineVisible: false, lastValueVisible: true, title: price.label,
     });
     priceSeries.setData(dates.map((d, i) => ({ time: d, value: price.data[i] })).filter((p) => p.value != null));
@@ -208,12 +205,10 @@ export default function RegimeChart({
 
     // ── Composite score sub-pane ──────────────────────────────────────────────
     const sc = createChart(subRef.current, {
-      layout: { background: { type: ColorType.Solid, color: "transparent" }, textColor: "#9ca3af" },
+      ...chartTheme({ timeVisible: true }),
       localization: chartLocalization(dates),
-      grid: { vertLines: { color: "rgba(55,65,81,0.35)" }, horzLines: { visible: false } },
-      crosshair: { mode: CrosshairMode.Normal },
-      rightPriceScale: { borderColor: "#374151", scaleMargins: { top: 0.1, bottom: 0.1 } },
-      timeScale: { borderColor: "#374151", timeVisible: true },
+      grid: { vertLines: { color: resolveColor("var(--chart-grid)") }, horzLines: { visible: false } },
+      rightPriceScale: { borderColor: resolveColor("var(--chart-border)"), scaleMargins: { top: 0.1, bottom: 0.1 } },
       width: subRef.current.clientWidth,
       height: compositeHeight,
     });
@@ -229,17 +224,17 @@ export default function RegimeChart({
           time: d,
           value: composite.data[i],
           color: composite.data[i] == null ? "transparent"
-               : composite.data[i] > zero ? "rgba(52,211,153,0.75)" : "rgba(242,88,92,0.75)",
+               : composite.data[i] > zero ? withAlpha("var(--positive)", 0.75) : withAlpha("var(--negative)", 0.75),
         }))
         .filter((p) => p.value != null)
     );
 
     const threshUp = sc.addSeries(LineSeries, {
-      color: "rgba(52,211,153,0.45)", lineWidth: 1, lineStyle: 2,
+      color: withAlpha("var(--positive)", 0.45), lineWidth: 1, lineStyle: 2,
       priceLineVisible: false, lastValueVisible: false,
     });
     const threshDn = sc.addSeries(LineSeries, {
-      color: "rgba(242,88,92,0.45)", lineWidth: 1, lineStyle: 2,
+      color: withAlpha("var(--negative)", 0.45), lineWidth: 1, lineStyle: 2,
       priceLineVisible: false, lastValueVisible: false,
     });
     const validDates = dates.filter((_, i) => composite.data[i] != null);
@@ -253,12 +248,10 @@ export default function RegimeChart({
 
     // ── Component signals chart ───────────────────────────────────────────────
     const cc = createChart(compRef.current, {
-      layout: { background: { type: ColorType.Solid, color: "transparent" }, textColor: "#9ca3af" },
+      ...chartTheme({ timeVisible: true }),
       localization: chartLocalization(dates),
-      grid: { vertLines: { color: "rgba(55,65,81,0.35)" }, horzLines: { visible: false } },
-      crosshair: { mode: CrosshairMode.Normal },
-      rightPriceScale: { borderColor: "#374151", scaleMargins: { top: 0.05, bottom: 0.05 } },
-      timeScale: { borderColor: "#374151", timeVisible: true },
+      grid: { vertLines: { color: resolveColor("var(--chart-grid)") }, horzLines: { visible: false } },
+      rightPriceScale: { borderColor: resolveColor("var(--chart-border)"), scaleMargins: { top: 0.05, bottom: 0.05 } },
       width: compRef.current.clientWidth,
       height: componentsHeight,
     });
@@ -274,7 +267,7 @@ export default function RegimeChart({
     }
 
     const zeroLine = cc.addSeries(LineSeries, {
-      color: "rgba(100,116,139,0.35)", lineWidth: 1, lineStyle: 2,
+      color: withAlpha("var(--text-muted)", 0.35), lineWidth: 1, lineStyle: 2,
       priceLineVisible: false, lastValueVisible: false,
     });
     if (validDates.length >= 2) {
@@ -393,7 +386,7 @@ export default function RegimeChart({
         </div>
         <div style={{ display: "flex", gap: 16, flexWrap: "wrap", marginBottom: 12 }}>
           {components.map((comp) => (
-            <div key={comp.key} style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 12, color: "#9ca3af" }}>
+            <div key={comp.key} style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 12, color: "var(--chart-text)" }}>
               <div style={{ width: 10, height: 10, borderRadius: "50%", background: comp.color, flexShrink: 0 }} />
               <span style={{ color: comp.color }}>
                 {comp.label}{comp.weight != null ? ` (${Math.round(comp.weight * 100)}%)` : ""}
