@@ -1,15 +1,27 @@
 "use client";
 
 import { useState } from "react";
-import { authFetch } from "@/app/lib/api";
+import { API, authFetch } from "@/app/lib/api";
 import SideTag from "@/app/components/SideTag";
 import CellInput from "@/app/components/CellInput";
 
 // Re-exported so the tab components keep importing them from "./shared"
 export { SideTag, CellInput };
-import { API } from "@/app/lib/api";
-export { API };
 export { fmtUsd, fmtEur, fmtCompact, fmtPctPoints, fmtDate } from "@/app/lib/format";
+
+// ── Query keys ─────────────────────────────────────────────────────────────────
+// Everything under one prefix, so an import / clear-all invalidates the whole track record.
+export const TR = {
+  all: ["track-record"],
+  positions: ["track-record", "positions"],
+  cash: ["track-record", "cash"],
+  trades: ["track-record", "trades"],
+  tradeStats: ["track-record", "trade-stats"],
+  equity: ["track-record", "equity"],
+  equityStats: ["track-record", "equity", "stats"],
+  equityPerf: ["track-record", "equity", "performance"],
+  spy: ["track-record", "spy"],
+};
 
 
 // ── Formatting ─────────────────────────────────────────────────────────────────

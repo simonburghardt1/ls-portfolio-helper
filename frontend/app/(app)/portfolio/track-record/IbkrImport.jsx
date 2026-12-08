@@ -1,14 +1,14 @@
 "use client";
 
 import { useState } from "react";
-import { authFetch } from "@/app/lib/api";
+import { api } from "@/app/lib/api";
 import { signColor } from "@/app/lib/format";
 import Panel from "@/app/components/Panel";
 import KpiCard from "@/app/components/KpiCard";
 import Button from "@/app/components/Button";
 import DataTable from "@/app/components/DataTable";
 import StateMessage from "@/app/components/StateMessage";
-import { API, MONO, SideTag, fmtDate, fmtPrice } from "./shared";
+import { MONO, SideTag, fmtDate, fmtPrice } from "./shared";
 
 /** IBKR activity-statement import: choose CSV → preview → confirm. Rendered when opened from the page header. */
 export default function IbkrImport({ onImported, onClose }) {
@@ -23,14 +23,11 @@ export default function IbkrImport({ onImported, onClose }) {
     setPreview(null); setResult(null); setError(null); setLoading(true);
     try {
       const text = await file.text();
-      const res = await authFetch(`${API}/api/track-record/ibkr/preview`, {
-        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ csv_text: text }),
-      });
-      const data = await res.json();
+      const data = await api.post("/api/track-record/ibkr/preview", { csv_text: text });
       if (data.error) setError(data.error);
       else setPreview({ ...data, _raw: text });
     } catch (err) {
-      setError(String(err));
+      setError(err.message);
     } finally {
       setLoading(false);
       e.target.value = "";
@@ -41,14 +38,11 @@ export default function IbkrImport({ onImported, onClose }) {
     if (!preview?._raw) return;
     setLoading(true);
     try {
-      const res = await authFetch(`${API}/api/track-record/ibkr/confirm`, {
-        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ csv_text: preview._raw }),
-      });
-      setResult(await res.json());
+      setResult(await api.post("/api/track-record/ibkr/confirm", { csv_text: preview._raw }));
       setPreview(null);
       onImported();
     } catch (err) {
-      setError(String(err));
+      setError(err.message);
     } finally {
       setLoading(false);
     }
@@ -56,8 +50,12 @@ export default function IbkrImport({ onImported, onClose }) {
 
   async function clearAll() {
     if (!window.confirm("Delete ALL trades, positions and equity entries? This cannot be undone.")) return;
-    await authFetch(`${API}/api/track-record/clear-all`, { method: "DELETE" });
-    onImported();
+    try {
+      await api.delete("/api/track-record/clear-all");
+      onImported();
+    } catch (err) {
+      setError(err.message);
+    }
   }
 
   const reset = () => { setPreview(null); setResult(null); setError(null); };

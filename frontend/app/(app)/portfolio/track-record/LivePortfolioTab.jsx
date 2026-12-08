@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { authFetch } from "@/app/lib/api";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { api } from "@/app/lib/api";
 import { signColor } from "@/app/lib/format";
 import Panel from "@/app/components/Panel";
 import KpiCard from "@/app/components/KpiCard";
@@ -10,69 +10,56 @@ import DataTable from "@/app/components/DataTable";
 import InfoTip from "@/app/components/InfoTip";
 import StateMessage from "@/app/components/StateMessage";
 import {
-  API, MONO, CellInput, EditActions, SideTag, fmtCompact, fmtDate, fmtEur, fmtPctPoints, fmtPrice, fmtUsd,
+  MONO, TR, CellInput, EditActions, SideTag, fmtCompact, fmtDate, fmtEur, fmtPctPoints, fmtPrice, fmtUsd,
   lookupTicker, useRowEditor,
 } from "./shared";
 
-export default function LivePortfolioTab() {
-  const [rows, setRows] = useState([]);
-  const [cashRows, setCashRows] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [refreshing, setRefreshing] = useState(false);
+const NO_ROWS = [];
 
-  async function load({ quiet = false } = {}) {
-    if (quiet) setRefreshing(true); else setLoading(true);
-    try {
-      const [posRes, cashRes] = await Promise.all([
-        authFetch(`${API}/api/track-record/positions`),
-        authFetch(`${API}/api/track-record/cash-positions`),
-      ]);
-      setRows(await posRes.json());
-      if (cashRes.ok) setCashRows(await cashRes.json());
-    } finally {
-      setLoading(false); setRefreshing(false);
-    }
-  }
-  useEffect(() => { load(); }, []);
+export default function LivePortfolioTab() {
+  const queryClient = useQueryClient();
+  const posQ = useQuery({ queryKey: TR.positions, queryFn: () => api.get("/api/track-record/positions") });
+  const cashQ = useQuery({ queryKey: TR.cash, queryFn: () => api.get("/api/track-record/cash-positions") });
+  const rows = posQ.data ?? NO_ROWS;
+  const cashRows = cashQ.data ?? NO_ROWS;
+  const refreshing = posQ.isFetching || cashQ.isFetching;
+  const refresh = () => { posQ.refetch(); cashQ.refetch(); };
+
+  // Edits change the list in place; the equity curve values the open positions, so it goes stale
+  const setRows = (fn) => queryClient.setQueryData(TR.positions, (prev) => fn(prev ?? []));
+  const touched = () => queryClient.invalidateQueries({ queryKey: TR.equity });
 
   async function persist(row) {
-    const res = await authFetch(`${API}/api/track-record/positions/${row.id}`, {
-      method: "PUT",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        ticker: row.ticker,
-        company_name: row.company_name,
-        entry_date: row.entry_date,
-        side: row.side,
-        shares: Number(row.shares) || 0,
-        avg_price_in: Number(row.avg_price_in) || 0,
-        stop: row.stop !== "" && row.stop != null ? Number(row.stop) : null,
-        target: row.target !== "" && row.target != null ? Number(row.target) : null,
-        notes: row.notes || null,
-      }),
+    const updated = await api.put(`/api/track-record/positions/${row.id}`, {
+      ticker: row.ticker,
+      company_name: row.company_name,
+      entry_date: row.entry_date,
+      side: row.side,
+      shares: Number(row.shares) || 0,
+      avg_price_in: Number(row.avg_price_in) || 0,
+      stop: row.stop !== "" && row.stop != null ? Number(row.stop) : null,
+      target: row.target !== "" && row.target != null ? Number(row.target) : null,
+      notes: row.notes || null,
     });
-    const updated = await res.json();
     setRows((prev) => prev.map((r) => (r.id === row.id ? updated : r)));
+    touched();
   }
   const editor = useRowEditor(persist);
 
   async function addPosition() {
     const today = new Date().toISOString().slice(0, 10);
-    const res = await authFetch(`${API}/api/track-record/positions`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ ticker: "NEW", entry_date: today, side: "long", shares: 0, avg_price_in: 0 }),
-    });
-    const row = await res.json();
+    const row = await api.post("/api/track-record/positions", { ticker: "NEW", entry_date: today, side: "long", shares: 0, avg_price_in: 0 });
     setRows((prev) => [...prev, row]);
+    touched();
     editor.start(row);
   }
 
   async function deletePosition(id) {
     if (!window.confirm("Delete this position?")) return;
-    await authFetch(`${API}/api/track-record/positions/${id}`, { method: "DELETE" });
+    await api.delete(`/api/track-record/positions/${id}`);
     editor.cancel();
     setRows((prev) => prev.filter((r) => r.id !== id));
+    touched();
   }
 
   async function onTickerBlur() {
@@ -92,7 +79,8 @@ export default function LivePortfolioTab() {
   const unpriced = rows.filter((r) => r.current_price == null).length;
   const expired = rows.filter((r) => r.expired).length;
 
-  if (loading) return <StateMessage kind="loading" />;
+  if (posQ.isPending) return <StateMessage kind="loading" />;
+  if (posQ.isError) return <StateMessage kind="error">Could not load the positions: {posQ.error.message}</StateMessage>;
 
   const e = editor.draft;
   const editing = (r) => e && r.id === e.id;
@@ -188,7 +176,7 @@ export default function LivePortfolioTab() {
         }
         actions={
           <>
-            <Button variant="secondary" onClick={() => load({ quiet: true })} disabled={refreshing}>{refreshing ? "Refreshing…" : "↻ Refresh prices"}</Button>
+            <Button variant="secondary" onClick={refresh} disabled={refreshing}>{refreshing ? "Refreshing…" : "↻ Refresh prices"}</Button>
             <Button variant="primary" onClick={addPosition}>+ Add position</Button>
           </>
         }

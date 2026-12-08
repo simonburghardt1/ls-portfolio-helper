@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import Page from "@/app/components/Page";
 import PageHeader from "@/app/components/PageHeader";
 import Tabs from "@/app/components/Tabs";
@@ -9,6 +10,7 @@ import LivePortfolioTab from "./LivePortfolioTab";
 import RealizedPnlTab from "./RealizedPnlTab";
 import EquityCurveTab from "./EquityCurveTab";
 import IbkrImport from "./IbkrImport";
+import { TR } from "./shared";
 
 const TABS = [
   { key: "live", label: "Live Portfolio" },
@@ -19,8 +21,9 @@ const TABS = [
 export default function TrackRecordPage() {
   const [tab, setTab] = useState("live");
   const [importOpen, setImportOpen] = useState(false);
-  // Bumped after an import / clear-all so the active tab remounts and refetches
-  const [dataVersion, setDataVersion] = useState(0);
+  const queryClient = useQueryClient();
+  // An import / clear-all changes every tab's data
+  const onImported = () => queryClient.invalidateQueries({ queryKey: TR.all });
 
   return (
     <Page>
@@ -30,13 +33,13 @@ export default function TrackRecordPage() {
         actions={!importOpen && <Button variant="secondary" onClick={() => setImportOpen(true)}>Import IBKR CSV</Button>}
       />
 
-      {importOpen && <IbkrImport onImported={() => setDataVersion((v) => v + 1)} onClose={() => setImportOpen(false)} />}
+      {importOpen && <IbkrImport onImported={onImported} onClose={() => setImportOpen(false)} />}
 
       <Tabs tabs={TABS} active={tab} onChange={setTab} />
 
-      {tab === "live" && <LivePortfolioTab key={`live-${dataVersion}`} />}
-      {tab === "realized" && <RealizedPnlTab key={`realized-${dataVersion}`} />}
-      {tab === "equity" && <EquityCurveTab key={`equity-${dataVersion}`} />}
+      {tab === "live" && <LivePortfolioTab />}
+      {tab === "realized" && <RealizedPnlTab />}
+      {tab === "equity" && <EquityCurveTab />}
     </Page>
   );
 }

@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { authFetch } from "@/app/lib/api";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { api } from "@/app/lib/api";
 import { fmtNum, signColor } from "@/app/lib/format";
 import Panel from "@/app/components/Panel";
 import KpiCard from "@/app/components/KpiCard";
@@ -11,76 +11,57 @@ import DataTable from "@/app/components/DataTable";
 import InfoTip from "@/app/components/InfoTip";
 import StateMessage from "@/app/components/StateMessage";
 import {
-  API, MONO, CellInput, EditActions, SideTag, fmtDate, fmtPctPoints, fmtPrice, fmtUsd, lookupTicker, tradingDays, useRowEditor,
+  MONO, TR, CellInput, EditActions, SideTag, fmtDate, fmtPctPoints, fmtPrice, fmtUsd, lookupTicker, tradingDays, useRowEditor,
 } from "./shared";
 
+const NO_ROWS = [];
 
 export default function RealizedPnlTab() {
-  const [trades, setTrades] = useState([]);
-  const [stats, setStats] = useState(null);
-  const [loading, setLoading] = useState(true);
+  const queryClient = useQueryClient();
+  const tradesQ = useQuery({ queryKey: TR.trades, queryFn: () => api.get("/api/track-record/trades") });
+  const { data: stats } = useQuery({ queryKey: TR.tradeStats, queryFn: () => api.get("/api/track-record/trades/stats") });
+  const trades = tradesQ.data ?? NO_ROWS;
 
-  async function loadStats() {
-    const res = await authFetch(`${API}/api/track-record/trades/stats`);
-    setStats(await res.json());
-  }
-  async function loadAll() {
-    setLoading(true);
-    try {
-      const [tRes, sRes] = await Promise.all([
-        authFetch(`${API}/api/track-record/trades`),
-        authFetch(`${API}/api/track-record/trades/stats`),
-      ]);
-      setTrades(await tRes.json());
-      setStats(await sRes.json());
-    } finally {
-      setLoading(false);
-    }
-  }
-  useEffect(() => { loadAll(); }, []);
+  // Edits change the list in place; the stats and the equity curve (realized PnL) go stale
+  const setTrades = (fn) => queryClient.setQueryData(TR.trades, (prev) => fn(prev ?? []));
+  const touched = () => {
+    queryClient.invalidateQueries({ queryKey: TR.tradeStats });
+    queryClient.invalidateQueries({ queryKey: TR.equity });
+  };
 
   async function persist(row) {
-    const res = await authFetch(`${API}/api/track-record/trades/${row.id}`, {
-      method: "PUT",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        ticker: row.ticker,
-        company_name: row.company_name || null,
-        side: row.side,
-        shares: Number(row.shares) || 0,
-        avg_entry_price: Number(row.avg_entry_price) || 0,
-        avg_exit_price: Number(row.avg_exit_price) || 0,
-        entry_date: row.entry_date,
-        exit_date: row.exit_date,
-        win_score: Number(row.win_score) || 1,
-        comment: row.comment || null,
-      }),
+    const updated = await api.put(`/api/track-record/trades/${row.id}`, {
+      ticker: row.ticker,
+      company_name: row.company_name || null,
+      side: row.side,
+      shares: Number(row.shares) || 0,
+      avg_entry_price: Number(row.avg_entry_price) || 0,
+      avg_exit_price: Number(row.avg_exit_price) || 0,
+      entry_date: row.entry_date,
+      exit_date: row.exit_date,
+      win_score: Number(row.win_score) || 1,
+      comment: row.comment || null,
     });
-    const updated = await res.json();
     setTrades((prev) => prev.map((r) => (r.id === row.id ? updated : r)));
-    loadStats();
+    touched();
   }
+
   const editor = useRowEditor(persist);
 
   async function addTrade() {
     const today = new Date().toISOString().slice(0, 10);
-    const res = await authFetch(`${API}/api/track-record/trades`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ ticker: "NEW", side: "long", shares: 0, avg_entry_price: 0, avg_exit_price: 0, entry_date: today, exit_date: today, win_score: 1 }),
-    });
-    const row = await res.json();
+    const row = await api.post("/api/track-record/trades", { ticker: "NEW", side: "long", shares: 0, avg_entry_price: 0, avg_exit_price: 0, entry_date: today, exit_date: today, win_score: 1 });
     setTrades((prev) => [row, ...prev]);
     editor.start(row);
-    loadStats();
+    touched();
   }
 
   async function deleteTrade(id) {
     if (!window.confirm("Delete this trade?")) return;
-    await authFetch(`${API}/api/track-record/trades/${id}`, { method: "DELETE" });
+    await api.delete(`/api/track-record/trades/${id}`);
     editor.cancel();
     setTrades((prev) => prev.filter((r) => r.id !== id));
-    loadStats();
+    touched();
   }
 
   async function onTickerBlur() {
@@ -90,7 +71,8 @@ export default function RealizedPnlTab() {
     if (info?.company_name) editor.set("company_name", info.company_name);
   }
 
-  if (loading) return <StateMessage kind="loading" />;
+  if (tradesQ.isPending) return <StateMessage kind="loading" />;
+  if (tradesQ.isError) return <StateMessage kind="error">Could not load the trades: {tradesQ.error.message}</StateMessage>;
 
   const e = editor.draft;
   const editing = (r) => e && r.id === e.id;

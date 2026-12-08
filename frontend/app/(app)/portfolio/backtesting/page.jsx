@@ -1,7 +1,9 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { API, authFetch, api } from "@/app/lib/api";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { api } from "@/app/lib/api";
+import { useDebouncedValue } from "@/app/lib/hooks";
 import { fmtDate, fmtPct, signColor } from "@/app/lib/format";
 import { usePortfolioSelectionStore } from "@/app/store/portfolioSelectionStore";
 import Page from "@/app/components/Page";
@@ -46,6 +48,11 @@ const METHOD_INFO =
   "Daily rebalanced: back to the target weights every day. " +
   "Buy & hold: bought at the target weights at the start of the period, then left to drift (each period in the returns table starts on its own first day).";
 const otherMethod = (m) => (m === "rebalanced" ? "buyhold" : "rebalanced");
+
+const NO_PORTFOLIOS = [];
+const NO_BETAS = {};
+// β / correlation of a book, cached by the book itself (the cleaned positions as JSON)
+const analyticsKey = (bookJson) => ["portfolio-analytics", bookJson];
 
 
 // ── Pure helpers ───────────────────────────────────────────────────────────────
@@ -173,38 +180,27 @@ function tableRows(result, frequency) {
 // ── Page ───────────────────────────────────────────────────────────────────────
 
 export default function BacktestingPage() {
+  const queryClient = useQueryClient();
   const [positions, setPositions] = useState(DEFAULT_POSITIONS);
   const [result, setResult] = useState(null);
-  const [status, setStatus] = useState("idle"); // idle | running | done | error
   const [errors, setErrors] = useState([]);
   const [timeframe, setTimeframe] = useState("12M");
   const [frequency, setFrequency] = useState("daily");
 
-  const [betas, setBetas] = useState({});
-  const [portfolioBeta, setPortfolioBeta] = useState(null);
-  const [portfolioCorr, setPortfolioCorr] = useState(null);
-  const [analyticsStatus, setAnalyticsStatus] = useState("idle"); // auto β/corr refresh
-  const [betaStatus, setBetaStatus] = useState("idle");           // the Beta-adjust action
-  // Snapshots of the positions before each Beta-adjust, so it can be undone step by step
   // Starting point (loaded portfolio or the defaults); ↶ resets to it whenever anything differs
   const [baseline, setBaseline] = useState({ positions: DEFAULT_POSITIONS, regimeTargets: DEFAULT_REGIME_TARGETS });
 
   const [regimeOpen, setRegimeOpen] = useState(false);
   const [regimeTargets, setRegimeTargets] = useState(DEFAULT_REGIME_TARGETS);
-  const [regimeStatus, setRegimeStatus] = useState("idle");
 
   const { selectedPortfolioId, setSelectedPortfolio } = usePortfolioSelectionStore();
-  const [savedPortfolios, setSavedPortfolios] = useState([]);
+  // Same query as the PortfolioPicker in the header: one request, and fresh after edits elsewhere
+  const { data: savedPortfolios = NO_PORTFOLIOS } = useQuery({ queryKey: ["portfolios"], queryFn: () => api.get("/api/portfolios") });
   const [loadedId, setLoadedId] = useState(null);
 
   const [method, setMethod] = useState("rebalanced"); // rebalanced | buyhold
   const [showAlt, setShowAlt] = useState(false);      // the other method as a comparison line
   const [compare, setCompare] = useState(null); // { id, name, result }
-  const [compareStatus, setCompareStatus] = useState("idle");
-
-  useEffect(() => {
-    api.get("/api/portfolios").then(setSavedPortfolios).catch(() => {});
-  }, []);
 
   // Auto-load the portfolio picked on another page (shared selection store)
   useEffect(() => {
@@ -214,27 +210,44 @@ export default function BacktestingPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [savedPortfolios, selectedPortfolioId]);
 
-  async function fetchAnalytics(list) {
-    if (!cleanPositions(list).length) return;
-    setAnalyticsStatus("loading");
-    try {
-      const res = await authFetch(`${API}/api/portfolio/analytics`, {
-        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ positions: cleanPositions(list) }),
-      });
-      if (!res.ok) throw new Error();
-      const json = await res.json();
-      setBetas(json.betas); setPortfolioBeta(json.portfolio_beta); setPortfolioCorr(json.correlation); setAnalyticsStatus("done");
-    } catch {
-      setAnalyticsStatus("error");
-    }
-  }
-
   // Portfolio β and correlation follow the book: recomputed shortly after any edit (weights,
-  // sides, tickers, Beta-adjust, undo, loading). Per-ticker betas stay visible meanwhile.
-  useEffect(() => {
-    const t = setTimeout(() => fetchAnalytics(positions), 600);
-    return () => clearTimeout(t);
-  }, [positions]);
+  // sides, tickers, Beta-adjust, undo, loading). The last values stay visible meanwhile.
+  const bookJson = useDebouncedValue(JSON.stringify(cleanPositions(positions)), 600);
+  const analytics = useQuery({
+    queryKey: analyticsKey(bookJson),
+    queryFn: () => api.post("/api/portfolio/analytics", { positions: JSON.parse(bookJson) }),
+    enabled: bookJson !== "[]",
+    placeholderData: keepPreviousData,
+    staleTime: 30 * 60 * 1000,
+    retry: false,
+  });
+  const betas = analytics.data?.betas ?? NO_BETAS;
+  const portfolioBeta = analytics.data?.portfolio_beta ?? null;
+  const portfolioCorr = analytics.data?.correlation ?? null;
+
+  const betaAdjustM = useMutation({
+    mutationFn: (book) => api.post("/api/portfolio/beta-adjust", { positions: book }),
+    onSuccess: (json) => {
+      setPositions(json.positions);
+      // The response already carries the new book's β / correlation: no second request
+      queryClient.setQueryData(analyticsKey(JSON.stringify(cleanPositions(json.positions))), {
+        betas: json.betas, portfolio_beta: json.portfolio_beta, correlation: json.correlation ?? null,
+      });
+    },
+  });
+  const backtestM = useMutation({
+    mutationFn: (book) => api.post("/api/portfolio/backtest", { positions: book }),
+    onSuccess: (json, book) => setResult({ ...json, positions: book }),
+    onError: (e) => setErrors([e.message || "Request failed"]),
+  });
+  const regimeM = useMutation({
+    mutationFn: (body) => api.post("/api/portfolio/backtest", body),
+    onSuccess: (json) => setResult((prev) => ({ ...prev, series: { ...prev.series, regime_adjusted: json.series.regime_adjusted }, summary_regime: json.summary_regime })),
+  });
+  const compareM = useMutation({
+    mutationFn: (p) => api.post("/api/portfolio/backtest", { positions: p.positions }),
+    onSuccess: (json, p) => setCompare({ id: p.id, name: p.name, result: { ...json, positions: p.positions } }),
+  });
 
   function applyPortfolio(p) {
     const loaded = p.positions.map((pos) => ({ ...pos }));
@@ -242,7 +255,7 @@ export default function BacktestingPage() {
     setLoadedId(p.id);
     setBaseline({ positions: loaded, regimeTargets: DEFAULT_REGIME_TARGETS });
     setRegimeTargets(DEFAULT_REGIME_TARGETS);
-    setResult(null); setStatus("idle"); setErrors([]); setRegimeStatus("idle"); setBetaStatus("idle");
+    setResult(null); setErrors([]); backtestM.reset(); regimeM.reset(); betaAdjustM.reset();
   }
 
   function selectPortfolio(id, name) {
@@ -265,65 +278,34 @@ export default function BacktestingPage() {
   function removeRow(index) { setPositions((prev) => prev.filter((_, i) => i !== index)); }
 
   // ── Actions ──
-  async function betaAdjust() {
+  function betaAdjust() {
     const errs = validate(positions);
     if (errs.length) { setErrors(errs); return; }
-    setErrors([]); setBetaStatus("loading");
-    try {
-      const res = await authFetch(`${API}/api/portfolio/beta-adjust`, {
-        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ positions: cleanPositions(positions) }),
-      });
-      if (!res.ok) throw new Error();
-      const json = await res.json();
-      setPositions(json.positions); setBetas(json.betas); setPortfolioBeta(json.portfolio_beta); setPortfolioCorr(json.correlation ?? null);
-      setBetaStatus("done");
-    } catch {
-      setBetaStatus("error");
-    }
+    setErrors([]);
+    betaAdjustM.mutate(cleanPositions(positions));
   }
 
   function resetToStart() {
     setPositions(baseline.positions.map((p) => ({ ...p })));
     setRegimeTargets(baseline.regimeTargets);
-    setBetaStatus("idle");
+    betaAdjustM.reset();
     clearRegime();
   }
 
-  async function runBacktest() {
+  function runBacktest() {
     const errs = validate(positions);
     setErrors(errs);
     if (errs.length) return;
-    setStatus("running"); setRegimeStatus("idle");
-    try {
-      const res = await authFetch(`${API}/api/portfolio/backtest`, {
-        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ positions: cleanPositions(positions) }),
-      });
-      const json = await res.json();
-      if (!res.ok) { setErrors([json.detail || `Server error ${res.status}`]); setStatus("error"); return; }
-      setResult({ ...json, positions: cleanPositions(positions) }); setStatus("done");
-    } catch (e) {
-      setErrors([e.message || "Request failed"]); setStatus("error");
-    }
+    regimeM.reset();
+    backtestM.mutate(cleanPositions(positions));
   }
 
-  async function runRegimeComparison() {
-    setRegimeStatus("loading");
-    try {
-      const res = await authFetch(`${API}/api/portfolio/backtest`, {
-        method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          positions: cleanPositions(positions),
-          regime_adjust: true,
-          regime_targets: { up: Number(regimeTargets.up), ranging: Number(regimeTargets.ranging), down: Number(regimeTargets.down) },
-        }),
-      });
-      if (!res.ok) throw new Error();
-      const json = await res.json();
-      setResult((prev) => ({ ...prev, series: { ...prev.series, regime_adjusted: json.series.regime_adjusted }, summary_regime: json.summary_regime }));
-      setRegimeStatus("done");
-    } catch {
-      setRegimeStatus("error");
-    }
+  function runRegimeComparison() {
+    regimeM.mutate({
+      positions: cleanPositions(positions),
+      regime_adjust: true,
+      regime_targets: { up: Number(regimeTargets.up), ranging: Number(regimeTargets.ranging), down: Number(regimeTargets.down) },
+    });
   }
 
   function clearRegime() {
@@ -332,21 +314,7 @@ export default function BacktestingPage() {
       const { regime_adjusted: _drop, ...series } = prev.series;
       return { ...prev, series, summary_regime: undefined };
     });
-    setRegimeStatus("idle");
-  }
-
-  async function runCompare(p) {
-    setCompareStatus("loading");
-    try {
-      const res = await authFetch(`${API}/api/portfolio/backtest`, {
-        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ positions: p.positions }),
-      });
-      if (!res.ok) throw new Error();
-      setCompare({ id: p.id, name: p.name, result: { ...(await res.json()), positions: p.positions } });
-      setCompareStatus("done");
-    } catch {
-      setCompareStatus("error");
-    }
+    regimeM.reset();
   }
 
   const sum = summarize(positions);
@@ -372,8 +340,8 @@ export default function BacktestingPage() {
         titleExtra={
           <span style={{ fontSize: 12, color: "var(--text-secondary)", fontFamily: "var(--font-family-mono)" }}>
             {sum.count} · {sum.longs} L / {sum.shorts} S · gross {fmtPct(sum.gross, 0, { sign: false })} · net <span style={{ color: signColor(sum.net) }}>{fmtPct(sum.net, 0)}</span>
-            {" · "}β {analyticsStatus === "loading" ? "…" : portfolioBeta != null ? portfolioBeta.toFixed(2) : "—"}
-            {" · "}corr {analyticsStatus === "loading" ? "…" : portfolioCorr != null ? portfolioCorr.toFixed(2) : "—"}
+            {" · "}β {analytics.isFetching ? "…" : portfolioBeta != null ? portfolioBeta.toFixed(2) : "—"}
+            {" · "}corr {analytics.isFetching ? "…" : portfolioCorr != null ? portfolioCorr.toFixed(2) : "—"}
           </span>
         }
         actions={
@@ -382,10 +350,10 @@ export default function BacktestingPage() {
               <Button variant="secondary" onClick={resetToStart} title={`Reset to ${loadedName ?? "the starting positions"}`} aria-label="Reset to start">↶</Button>
             )}
             <Button variant="secondary" onClick={addRow}>+ Add</Button>
-            <Button variant="secondary" onClick={betaAdjust} disabled={betaStatus === "loading"}>{betaStatus === "loading" ? "Fetching betas…" : "Beta-adjust"}</Button>
+            <Button variant="secondary" onClick={betaAdjust} disabled={betaAdjustM.isPending}>{betaAdjustM.isPending ? "Fetching betas…" : "Beta-adjust"}</Button>
             {/* Toggle variant for the on/off state, but at the regular button size */}
             <Button variant="range-toggle" active={regimeOpen} onClick={() => { setRegimeOpen((v) => !v); clearRegime(); }} style={{ padding: "8px 16px" }}>Regime-adjust</Button>
-            <Button variant="primary" onClick={runBacktest} disabled={status === "running"}>{status === "running" ? "Running…" : "Run backtest"}</Button>
+            <Button variant="primary" onClick={runBacktest} disabled={backtestM.isPending}>{backtestM.isPending ? "Running…" : "Run backtest"}</Button>
           </>
         }
       >
@@ -414,10 +382,10 @@ export default function BacktestingPage() {
           empty="No positions — add one."
         />
 
-        {betaStatus === "done" && hasBetas && (
+        {betaAdjustM.isSuccess && hasBetas && (
           <div style={{ marginTop: "var(--space-3)", fontSize: 12, color: "var(--text-secondary)" }}>Weights beta-adjusted. Run the backtest to see the effect.</div>
         )}
-        {betaStatus === "error" && <StateMessage kind="error" style={{ marginTop: "var(--space-3)", marginBottom: 0 }}>Could not fetch betas. Check the tickers.</StateMessage>}
+        {betaAdjustM.isError && <StateMessage kind="error" style={{ marginTop: "var(--space-3)", marginBottom: 0 }}>Could not fetch betas. Check the tickers.</StateMessage>}
 
         {regimeOpen && (
           <div style={{ marginTop: "var(--space-4)", paddingTop: "var(--space-3)", borderTop: "1px solid var(--border)", display: "flex", alignItems: "center", gap: "var(--space-3)", flexWrap: "wrap", fontSize: 12 }}>
@@ -429,10 +397,10 @@ export default function BacktestingPage() {
                 <CellInput type="number" step="0.1" value={regimeTargets[k]} onChange={(v) => { setRegimeTargets((t) => ({ ...t, [k]: v })); clearRegime(); }} width={64} align="right" mono />
               </label>
             ))}
-            <Button variant="secondary" onClick={runRegimeComparison} disabled={status !== "done" || regimeStatus === "loading"} style={{ marginLeft: "auto" }}>
-              {regimeStatus === "loading" ? "Comparing…" : status !== "done" ? "Run the backtest first" : regimeStatus === "done" ? "↻ Recompare" : "Compare regime-adjusted"}
+            <Button variant="secondary" onClick={runRegimeComparison} disabled={!result || regimeM.isPending} style={{ marginLeft: "auto" }}>
+              {regimeM.isPending ? "Comparing…" : !result ? "Run the backtest first" : regimeM.isSuccess ? "↻ Recompare" : "Compare regime-adjusted"}
             </Button>
-            {regimeStatus === "error" && <span style={{ color: "var(--negative)" }}>Failed</span>}
+            {regimeM.isError && <span style={{ color: "var(--negative)" }}>Failed</span>}
           </div>
         )}
       </Panel>
@@ -486,21 +454,21 @@ export default function BacktestingPage() {
               <span style={{ display: "inline-flex", alignItems: "center", gap: "var(--space-2)", flexWrap: "wrap", fontSize: 12, color: "var(--text-secondary)" }}>
                 <Legend color={COLORS.portfolio}>Portfolio · {METHODS[method].toLowerCase()}</Legend>
                 <Legend color={COLORS.benchmark}>S&P 500</Legend>
-                {compare && <Chip color={COLORS.compare} onRemove={() => { setCompare(null); setCompareStatus("idle"); }}>{compare.name}</Chip>}
+                {compare && <Chip color={COLORS.compare} onRemove={() => { setCompare(null); compareM.reset(); }}>{compare.name}</Chip>}
                 {showAlt && <Chip color={COLORS.alt} onRemove={() => setShowAlt(false)}>{METHODS[otherMethod(method)]}</Chip>}
                 {result.series?.regime_adjusted && <Chip color={COLORS.regime} onRemove={clearRegime}>Regime-adjusted (rebalanced)</Chip>}
-                <Popover width={220} maxHeight={320} trigger={(t) => <Button variant="secondary" onClick={t} style={{ padding: "3px 10px", fontSize: 12 }}>{compareStatus === "loading" ? "Loading…" : "+ Compare"}</Button>}>
+                <Popover width={220} maxHeight={320} trigger={(t) => <Button variant="secondary" onClick={t} style={{ padding: "3px 10px", fontSize: 12 }}>{compareM.isPending ? "Loading…" : "+ Compare"}</Button>}>
                   {(close) => (
                     <>
                       {!showAlt && <MenuItem onClick={() => { close(); setShowAlt(true); }}>{METHODS[otherMethod(method)]}</MenuItem>}
                       {!showAlt && savedPortfolios.some((p) => p.id !== loadedId) && <div style={{ borderTop: "1px solid var(--border)", margin: "4px 0" }} />}
                       {savedPortfolios.filter((p) => p.id !== loadedId).map((p) => (
-                        <MenuItem key={p.id} onClick={() => { close(); runCompare(p); }}>{p.name}</MenuItem>
+                        <MenuItem key={p.id} onClick={() => { close(); compareM.mutate(p); }}>{p.name}</MenuItem>
                       ))}
                     </>
                   )}
                 </Popover>
-                {compareStatus === "error" && <span style={{ color: "var(--negative)" }}>Compare failed</span>}
+                {compareM.isError && <span style={{ color: "var(--negative)" }}>Compare failed</span>}
               </span>
             }
             actions={

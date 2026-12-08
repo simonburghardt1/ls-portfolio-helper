@@ -1,15 +1,16 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { createChart, LineSeries } from "lightweight-charts";
-import { authFetch } from "@/app/lib/api";
+import { api } from "@/app/lib/api";
 import { fmtNum, fmtPct, fmtPctPoints, signColor } from "@/app/lib/format";
 import Panel from "@/app/components/Panel";
 import KpiCard from "@/app/components/KpiCard";
 import Button from "@/app/components/Button";
 import DataTable from "@/app/components/DataTable";
 import StateMessage from "@/app/components/StateMessage";
-import { API, CellInput, fmtDate, fmtUsd } from "./shared";
+import { TR, CellInput, fmtDate, fmtUsd } from "./shared";
 import { chartLocalization } from "@/app/lib/chartLocale";
 import { chartTheme } from "@/app/lib/chartTheme";
 import { resolveColor } from "@/app/lib/cssColor";
@@ -21,6 +22,7 @@ const PERIODS = [
   { label: "All", years: null },
 ];
 
+const NO_ROWS = [];
 
 // Closest SPY value for a date (±5 days covers weekends and market holidays)
 function nearest(map, dateStr) {
@@ -34,12 +36,14 @@ function nearest(map, dateStr) {
 }
 
 export default function EquityCurveTab() {
-  const [perf, setPerf] = useState([]);
-  const [stats, setStats] = useState(null);
-  const [spy, setSpy] = useState(null);
+  const queryClient = useQueryClient();
+  const perfQ = useQuery({ queryKey: TR.equityPerf, queryFn: () => api.get("/api/track-record/equity/performance") });
+  const { data: stats } = useQuery({ queryKey: TR.equityStats, queryFn: () => api.get("/api/track-record/equity/stats") });
+  // Market data, not the user's: changes once a day
+  const { data: spy } = useQuery({ queryKey: TR.spy, queryFn: () => api.get("/api/track-record/equity/spy"), staleTime: 30 * 60 * 1000 });
+  const perf = perfQ.data ?? NO_ROWS;
   const [showCapital, setShowCapital] = useState(false);
   const [period, setPeriod] = useState("All");
-  const [loading, setLoading] = useState(true);
   const [capDate, setCapDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [capAmount, setCapAmount] = useState("");
 
@@ -47,42 +51,12 @@ export default function EquityCurveTab() {
   const charts = useRef([]);
   const syncing = useRef(false);
 
-  async function loadAll() {
-    setLoading(true);
-    try {
-      const [sRes, spyRes, perfRes] = await Promise.all([
-        authFetch(`${API}/api/track-record/equity/stats`),
-        authFetch(`${API}/api/track-record/equity/spy`),
-        authFetch(`${API}/api/track-record/equity/performance`),
-      ]);
-      setStats(await sRes.json());
-      setSpy(await spyRes.json());
-      setPerf(await perfRes.json());
-    } finally {
-      setLoading(false);
-    }
-  }
-  useEffect(() => { loadAll(); }, []);
-
-  async function reloadPerf() {
-    const [sRes, perfRes] = await Promise.all([
-      authFetch(`${API}/api/track-record/equity/stats`),
-      authFetch(`${API}/api/track-record/equity/performance`),
-    ]);
-    setStats(await sRes.json());
-    setPerf(await perfRes.json());
-  }
-
   async function addCapital(type) {
     const amount = parseFloat(capAmount);
     if (!amount || amount <= 0) return;
-    await authFetch(`${API}/api/track-record/equity/${type}`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ date: capDate, amount }),
-    });
+    await api.post(`/api/track-record/equity/${type}`, { date: capDate, amount });
     setCapAmount("");
-    reloadPerf();
+    queryClient.invalidateQueries({ queryKey: TR.equity });
   }
 
   // Build the three synced charts
@@ -147,7 +121,8 @@ export default function EquityCurveTab() {
     });
   }, [period, perf]);
 
-  if (loading) return <StateMessage kind="loading">Loading equity data…</StateMessage>;
+  if (perfQ.isPending) return <StateMessage kind="loading">Loading equity data…</StateMessage>;
+  if (perfQ.isError) return <StateMessage kind="error">Could not load the equity data: {perfQ.error.message}</StateMessage>;
 
   const last = perf.length ? perf[perf.length - 1] : null;
   const netCapital = last?.capital ?? 0;
