@@ -10,12 +10,15 @@ import Panel from "@/app/components/Panel";
 import Tabs from "@/app/components/Tabs";
 import Button from "@/app/components/Button";
 import Select from "@/app/components/Select";
+import Chip from "@/app/components/Chip";
 import InfoTip from "@/app/components/InfoTip";
 import DataTable from "@/app/components/DataTable";
 import StateMessage from "@/app/components/StateMessage";
 import SeriesLegend from "@/app/components/SeriesLegend";
 import { toggleKeepOne } from "@/app/components/SeriesCards";
 import { api } from "@/app/lib/api";
+import { heatColor } from "@/app/lib/heat";
+import { useWheelScrollsSideways } from "@/app/lib/useWheelScrollsSideways";
 import { latestLegend } from "@/app/lib/macro";
 import IsmMarketView from "./IsmMarketView";
 import IsmGdpView from "./IsmGdpView";
@@ -161,235 +164,222 @@ export default function IsmDashboard({ config }) {
   );
 }
 
-// ── Heatmap (dates = rows, components = columns) ───────────────────────────────
+// ── Heatmap (months = rows, components = columns) ──────────────────────────────
 
-// ISM readings: 50 = no change; green expanding, amber/red contracting
-const PMI_SCALE = [
-  [60, "#166534", "≥60"], [55, "#15803d", "55–60"], [52, "#16a34a", "52–55"], [50, "#4ade80", "50–52"],
-  [48, "#fbbf24", "48–50"], [45, "#f97316", "45–48"], [40, "#ef4444", "40–45"], [-Infinity, "#991b1b", "<40"],
-];
-
-function pmiColor(val) {
-  if (val == null) return "var(--bg-surface)";
-  return PMI_SCALE.find(([min]) => val >= min)[1];
-}
-
-function pmiTextColor(val) {
-  if (val == null) return "var(--text-disabled)";
-  return val >= 52 || val < 45 ? "#e5e7eb" : "#111827"; // dark text on the light middle shades
-}
+// Same heat scale as every other heatmap in the app (lib/heat.js): green above the 50 line,
+// red below, stronger the further from it; full colour 10 points away.
+const PMI_HEAT_CAP = 10;
 
 function HeatmapView({ series, labels, components, config }) {
-  const allDates = [...new Set(Object.values(series).flatMap((s) => s.dates))].sort((a, b) => (a > b ? -1 : 1));
-
-  const lookup = {};
-  for (const [col, s] of Object.entries(series)) {
-    lookup[col] = {};
-    s.dates.forEach((d, i) => { lookup[col][d] = s.values[i]; });
-  }
-
-  const cellW = 76;
-  const rowH  = 28;
-  const dateW = 76;
-  const gridW = dateW + components.length * cellW;
-
-  const gridRef   = useRef(null);
-  const headerRef = useRef(null);
-  const [pinnedLeft, setPinnedLeft] = useState(null); // set while the in-flow header is off-screen
-
-  // The page scrolls on the window, but the app layout's <main> has overflow: auto — that's what
-  // a CSS-sticky header would bind to, and <main> never scrolls itself. So a fixed copy of the
-  // header is shown at the top of the window while the grid is on screen but its header isn't.
-  useEffect(() => {
-    function update() {
-      const grid = gridRef.current, header = headerRef.current;
-      if (!grid || !header) return;
-      const g = grid.getBoundingClientRect();
-      const next = g.top < 0 && g.bottom > header.offsetHeight ? Math.round(g.left) : null;
-      setPinnedLeft((prev) => (prev === next ? prev : next)); // no re-render of ~10k cells per scroll event
-    }
-    update();
-    window.addEventListener("scroll", update, { passive: true });
-    window.addEventListener("resize", update);
-    return () => {
-      window.removeEventListener("scroll", update);
-      window.removeEventListener("resize", update);
-    };
-  }, []);
-
-  const header = (
-    <div style={{ display: "flex", alignItems: "flex-end", padding: `8px 0 8px ${dateW}px` }}>
-      {components.map((col) => (
-        <div key={col} style={{
-          width: cellW - 2, flexShrink: 0, marginRight: 2, textAlign: "center",
-          fontSize: 12, fontWeight: 600, lineHeight: 1.25, color: "var(--text-primary)", overflowWrap: "anywhere",
-        }}>
-          {labels[col] ?? col}
-        </div>
-      ))}
-    </div>
+  const months = [...new Set(Object.values(series).flatMap((s) => s.dates))].sort((a, b) => (a > b ? -1 : 1));
+  const lookup = Object.fromEntries(
+    Object.entries(series).map(([col, s]) => [col, Object.fromEntries(s.dates.map((d, i) => [d, s.values[i]]))]),
   );
+  const rows = months.map((month) => ({ month, ...Object.fromEntries(components.map((c) => [c, lookup[c]?.[month] ?? null])) }));
+  const info =
+    "Each cell is a component's reading for the month: green above 50 (expanding), red below (contracting), "
+    + `stronger the further from 50.${config.invertedCol ? ` ${config.invertedNote}.` : ""}`;
 
   return (
-    <div ref={gridRef} style={{ minWidth: gridW }}>
-      {/* Column headers — in place, plus a copy pinned to the window top while scrolled past */}
-      <div ref={headerRef}>{header}</div>
-      {pinnedLeft !== null && (
-        <div style={{
-          position: "fixed", top: 0, left: pinnedLeft, width: gridW, zIndex: 10,
-          background: "var(--bg-base)", borderBottom: "1px solid var(--border)",
-        }}>
-          {header}
-        </div>
-      )}
-
-      {allDates.map((d) => (
-        <div key={d} style={{ display: "flex", alignItems: "center", marginBottom: 2 }}>
-          <div style={{ width: dateW, flexShrink: 0, fontSize: 12, color: "var(--text-secondary)", paddingRight: 8, textAlign: "right", whiteSpace: "nowrap" }}>
-            {fmtMonth(d)}
-          </div>
-          {components.map((col) => {
-            const val = lookup[col]?.[d];
-            const colorVal = val != null && col === config.invertedCol ? 100 - val : val;
-            return (
-              <div key={col} title={val != null ? `${labels[col]}: ${val}` : "No data"} style={{
-                width: cellW - 2, height: rowH, flexShrink: 0, marginRight: 2,
-                background: pmiColor(colorVal), borderRadius: 3,
-                display: "flex", alignItems: "center", justifyContent: "center",
-                fontSize: 11, fontWeight: 600, color: pmiTextColor(colorVal),
-              }}>
-                {val != null ? val.toFixed(1) : ""}
-              </div>
-            );
-          })}
-        </div>
-      ))}
-
-      <div style={{ display: "flex", gap: 8, marginTop: 16, paddingLeft: dateW, flexWrap: "wrap", alignItems: "center" }}>
-        {PMI_SCALE.map(([, color, label]) => (
-          <div key={label} style={{ display: "flex", alignItems: "center", gap: 4 }}>
-            <div style={{ width: 12, height: 12, background: color, borderRadius: 2 }} />
-            <span style={{ fontSize: 10, color: "var(--text-secondary)" }}>{label}</span>
-          </div>
-        ))}
-        <span style={{ fontSize: 10, color: "var(--text-secondary)" }}>· {config.invertedNote}</span>
-      </div>
-    </div>
+    <Panel flush title="Components by month" titleExtra={<InfoTip text={info} />}>
+      <DataTable
+        dense
+        stickyHeader
+        stickyFirstColumn
+        maxHeight={720}
+        rowKey="month"
+        rows={rows}
+        columns={[
+          { key: "month", label: "Month", width: 84, format: (v) => fmtMonth(v), color: () => "var(--text-secondary)" },
+          ...components.map((col) => ({
+            key: col,
+            label: <span style={{ whiteSpace: "normal", display: "block", lineHeight: 1.25 }}>{labels[col] ?? col}</span>,
+            numeric: true,
+            width: 84,
+            format: (v) => (v == null ? "" : v.toFixed(1)),
+            cellStyle: (v) => {
+              if (v == null) return {};
+              const distance = col === config.invertedCol ? 50 - v : v - 50;
+              return { background: heatColor(distance, PMI_HEAT_CAP) };
+            },
+          })),
+        ]}
+      />
+    </Panel>
   );
 }
 
-// ── Sector Rankings (one heatmap per component) ────────────────────────────────
+// ── Sector Rankings (one heatmap per component: industries × months) ───────────
 
-// Score = rank in the growth (+) or contraction (−) list
-const SCORE_SCALE = [
-  ["+10+", "#14532d"], ["+7", "#166534"], ["+4", "#16a34a"], ["+1", "#4ade80"],
-  ["0", "#ca8a04"],
-  ["-1", "#fca5a5"], ["-4", "#ef4444"], ["-7", "#991b1b"], ["-10−", "#7f1d1d"],
-];
+const RANKINGS_INFO =
+  "Score = an industry's rank in that month's growth list (positive, green) or contraction list (negative, red); "
+  + "the further up the list, the stronger the colour. Industries not mentioned = 0. "
+  + "Click an industry to outline it in every table; click a month to sort that table by it.";
+const RANK_HEAT_CAP = 10;
+// Outline colours for highlighted industries — no green/red/lime, which would vanish on the heat cells
+const HIGHLIGHT_COLORS = ["--chart-1", "--chart-6", "--chart-3", "--chart-8", "--chart-4", "--chart-7", "--chart-10", "--chart-11"]
+  .map((t) => `var(${t})`);
 
-function scoreColor(s) {
-  if (!s) return "#ca8a04";
-  if (s >= 10) return "#14532d";
-  if (s >= 7)  return "#166534";
-  if (s >= 4)  return "#16a34a";
-  if (s >= 1)  return "#4ade80";
-  if (s <= -10) return "#7f1d1d";
-  if (s <= -7)  return "#991b1b";
-  if (s <= -4)  return "#ef4444";
-  return "#fca5a5";
+const monthHead = (d) => (
+  <span style={{ display: "flex", flexDirection: "column", alignItems: "center", lineHeight: "12px" }}>
+    <span>{MONTHS[Number(d.slice(5, 7)) - 1]}</span>
+    <span style={{ color: "var(--text-disabled)" }}>{d.slice(0, 4)}</span>
+  </span>
+);
+
+/** Month columns of a rankings table: score text on the shared heat scale. */
+function monthColumns(dates, { sortable = false, outlineOf } = {}) {
+  return dates.map((d, j) => ({
+    key: d,
+    align: "center",
+    width: 38,
+    label: monthHead(d),
+    title: fmtMonth(d),
+    sortable,
+    format: (v) => String(v ?? 0),
+    color: (v) => (v ? "var(--text-primary)" : "var(--text-disabled)"),
+    cellStyle: (v, row) => ({
+      background: heatColor(v ?? 0, RANK_HEAT_CAP),
+      fontSize: 11,
+      ...(outlineOf ? outlineOf(row, j === dates.length - 1) : null),
+    }),
+  }));
 }
-
-function scoreTextColor(s) {
-  if (!s || Math.abs(s) >= 4) return "#e5e7eb";
-  return "#111827";
-}
-
-const RANKINGS_INFO = "Score = an industry's rank in that month's growth list (positive) or contraction list (negative). Industries not mentioned = 0.";
 
 function RankingsView({ allRankings, labels, components }) {
+  const [sortLatest, setSortLatest] = useState(false);
+  const [highlighted, setHighlighted] = useState([]);   // industries, in the order they were picked
+  const [industry, setIndustry] = useState("");         // "" = all industries
+
   const shown = components.filter((col) => allRankings[col]?.dates?.length > 0);
+  const allIndustries = [...new Set(shown.flatMap((col) => allRankings[col].industries))].sort();
   if (!shown.length) return <StateMessage>No rankings data yet. Re-import the ISM reports to fill the sector rankings.</StateMessage>;
 
-  return shown.map((col, i) => (
-    <Panel key={col} title={labels[col] ?? col} titleExtra={i === 0 && <InfoTip text={RANKINGS_INFO} />}>
-      <ComponentRankHeatmap data={allRankings[col]} />
-    </Panel>
-  ));
-}
-
-const RANK_VISIBLE_MONTHS = 24;
-
-function ComponentRankHeatmap({ data }) {
-  const { dates, industries, scores } = data;
-  const scrollRef = useRef(null);
-
-  // All months, oldest → newest left to right. The viewport is sized to 24 months and opens
-  // scrolled to the newest end; older months are reached via the horizontal scrollbar.
-  useEffect(() => {
-    if (scrollRef.current) scrollRef.current.scrollLeft = scrollRef.current.scrollWidth;
-  }, [dates]);
-
-  if (!industries.length) return <div style={{ fontSize: 12, color: "var(--text-disabled)" }}>No industry data for this component.</div>;
-
-  const cellW = 36;
-  const industryW = 210;
-  // Industry labels stay pinned while the month columns scroll underneath them.
-  const pinned = { position: "sticky", left: 0, zIndex: 1, background: "var(--bg-surface)" };
+  const colorOf = (ind) => {
+    const i = highlighted.indexOf(ind);
+    return i < 0 ? null : HIGHLIGHT_COLORS[i % HIGHLIGHT_COLORS.length];
+  };
+  const toggle = (ind) => setHighlighted((h) => (h.includes(ind) ? h.filter((x) => x !== ind) : [...h, ind]));
 
   return (
-    <div>
-      <div ref={scrollRef} style={{ overflowX: "auto", maxWidth: industryW + RANK_VISIBLE_MONTHS * (cellW + 1) }}>
-        <div style={{ width: industryW + dates.length * (cellW + 1) }}>
-          <div style={{ display: "flex", alignItems: "flex-end", marginBottom: 4 }}>
-            <div style={{ ...pinned, width: industryW, flexShrink: 0, alignSelf: "stretch" }} />
-            {dates.map((d) => (
-              <div key={d} style={{ width: cellW, flexShrink: 0, marginRight: 1, display: "flex", flexDirection: "column", alignItems: "center", fontSize: 9, lineHeight: "11px", color: "var(--text-secondary)" }}>
-                <span>{MONTHS[Number(d.slice(5, 7)) - 1]}</span>
-                <span style={{ color: "var(--text-disabled)" }}>{d.slice(0, 4)}</span>
-              </div>
-            ))}
-          </div>
-
-          {industries.map((ind) => (
-            <div key={ind} style={{ display: "flex", alignItems: "center", marginBottom: 1 }}>
-              <div style={{
-                ...pinned,
-                width: industryW, flexShrink: 0,
-                height: 18, lineHeight: "18px", // full row height so scrolled cells can't peek out
-                fontSize: 10, color: "var(--text-secondary)",
-                paddingRight: 8, textAlign: "right",
-                whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis",
-              }}>
-                {ind}
-              </div>
-              {dates.map((d, j) => {
-                const s = scores[ind]?.[j] ?? 0;
-                return (
-                  <div key={j} title={`${ind} ${fmtMonth(d)}: ${s}`} style={{
-                    width: cellW, height: 18, flexShrink: 0, marginRight: 1,
-                    background: scoreColor(s), borderRadius: 2,
-                    display: "flex", alignItems: "center", justifyContent: "center",
-                    fontSize: 8, color: scoreTextColor(s), fontWeight: 600,
-                  }}>
-                    {s}
-                  </div>
-                );
-              })}
-            </div>
-          ))}
-        </div>
-      </div>
-
-      {/* Score legend — outside the scroller so it doesn't move with the months */}
-      <div style={{ display: "flex", gap: 8, marginTop: 10, paddingLeft: industryW, flexWrap: "wrap" }}>
-        {SCORE_SCALE.map(([label, color]) => (
-          <div key={label} style={{ display: "flex", alignItems: "center", gap: 3 }}>
-            <div style={{ width: 10, height: 10, background: color, borderRadius: 2 }} />
-            <span style={{ fontSize: 9, color: "var(--text-secondary)" }}>{label}</span>
-          </div>
+    <>
+      <div style={{ display: "flex", alignItems: "flex-end", gap: "var(--space-3)", flexWrap: "wrap", marginBottom: "var(--space-4)" }}>
+        <Select
+          label="Industry" value={industry} onChange={setIndustry} width={300}
+          options={[{ value: "", label: "All industries" }, ...allIndustries.map((i) => ({ value: i, label: i }))]}
+        />
+        {!industry && (
+          <Button variant="range-toggle" active={sortLatest} onClick={() => setSortLatest((v) => !v)}>Sort by latest month</Button>
+        )}
+        {!industry && highlighted.map((ind) => (
+          <Chip key={ind} color={colorOf(ind)} onRemove={() => toggle(ind)}>{ind}</Chip>
         ))}
+        {!industry && highlighted.length > 1 && (
+          <button type="button" onClick={() => setHighlighted([])}
+            style={{ background: "none", border: "none", padding: 0, cursor: "pointer", fontSize: 12, color: "var(--text-secondary)", textDecoration: "underline" }}>
+            Clear
+          </button>
+        )}
       </div>
+
+      {industry
+        ? <IndustryRankings industry={industry} allRankings={allRankings} labels={labels} components={shown} />
+        : shown.map((col, i) => (
+          <Panel key={col} flush title={labels[col] ?? col} titleExtra={i === 0 && <InfoTip text={RANKINGS_INFO} />}>
+            <ComponentRankHeatmap data={allRankings[col]} sortLatest={sortLatest} colorOf={colorOf} onToggle={toggle} />
+          </Panel>
+        ))}
+    </>
+  );
+}
+
+/** A horizontally scrolling table that opens at its right (newest) end, and whose months the
+ *  mouse wheel moves through while the pointer is over it (useWheelScrollsSideways). */
+function useScrollToNewest(deps) {
+  const boxRef = useRef(null);
+  useEffect(() => {
+    const scroller = boxRef.current?.firstElementChild;
+    if (scroller) scroller.scrollLeft = scroller.scrollWidth;
+  }, deps); // eslint-disable-line react-hooks/exhaustive-deps
+  useWheelScrollsSideways(() => boxRef.current?.firstElementChild ?? null, deps);
+  return boxRef;
+}
+
+function ComponentRankHeatmap({ data, sortLatest, colorOf, onToggle }) {
+  const { dates, industries, scores } = data;
+  const boxRef = useScrollToNewest([dates]);
+  if (!industries.length) return <StateMessage>No industry data for this component.</StateMessage>;
+
+  const latest = (ind) => scores[ind]?.[dates.length - 1] ?? 0;
+  const order = sortLatest
+    ? [...industries].sort((a, b) => latest(b) - latest(a) || a.localeCompare(b))
+    : industries;
+  const rows = order.map((ind) => ({ industry: ind, ...Object.fromEntries(dates.map((d, j) => [d, scores[ind]?.[j] ?? 0])) }));
+
+  // Outline of a highlighted row: top and bottom on every cell, the ends closed on the first/last cell
+  const outlineOf = (row, isLast) => {
+    const c = colorOf(row.industry);
+    if (!c) return null;
+    return { boxShadow: `inset 0 2px 0 ${c}, inset 0 -2px 0 ${c}${isLast ? `, inset -2px 0 0 ${c}` : ""}` };
+  };
+
+  return (
+    <div ref={boxRef}>
+      <DataTable
+        dense
+        stickyFirstColumn
+        rowKey="industry"
+        rows={rows}
+        onRowClick={(r) => onToggle(r.industry)}
+        isRowSelected={(r) => !!colorOf(r.industry)}
+        columns={[
+          {
+            key: "industry", label: "Industry", width: 220,
+            cellStyle: (_, r) => {
+              const c = colorOf(r.industry);
+              return c ? { boxShadow: `inset 0 2px 0 ${c}, inset 0 -2px 0 ${c}, inset 2px 0 0 ${c}` } : {};
+            },
+            render: (r) => (
+              <span title={r.industry} style={{
+                display: "block", maxWidth: 210, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap",
+                color: colorOf(r.industry) ?? "var(--text-secondary)", fontWeight: colorOf(r.industry) ? 600 : 400,
+              }}>
+                {r.industry}
+              </span>
+            ),
+          },
+          ...monthColumns(dates, { sortable: true, outlineOf }),
+        ]}
+      />
     </div>
+  );
+}
+
+/** One industry across all components: one row per component, one column per month. */
+function IndustryRankings({ industry, allRankings, labels, components }) {
+  const months = [...new Set(components.flatMap((col) => allRankings[col].dates))].sort();
+  const boxRef = useScrollToNewest([industry, months.length]);
+  const rows = components.map((col) => {
+    const { dates, scores } = allRankings[col];
+    const byMonth = Object.fromEntries(dates.map((d, j) => [d, scores[industry]?.[j] ?? 0]));
+    return { component: col, ...Object.fromEntries(months.map((m) => [m, byMonth[m] ?? null])) };
+  });
+
+  return (
+    <Panel flush title={industry} titleExtra={<InfoTip text={RANKINGS_INFO} />}>
+      <div ref={boxRef}>
+        <DataTable
+          dense
+          stickyFirstColumn
+          rowKey="component"
+          rows={rows}
+          columns={[
+            { key: "component", label: "Component", width: 200, format: (v) => labels[v] ?? v, color: () => "var(--text-secondary)" },
+            ...monthColumns(months),
+          ]}
+        />
+      </div>
+    </Panel>
   );
 }
 
