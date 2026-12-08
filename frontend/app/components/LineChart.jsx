@@ -6,6 +6,13 @@ import { resolveColor, withAlpha } from "@/app/lib/cssColor";
 import { chartLocalization } from "@/app/lib/chartLocale";
 import { chartTheme } from "@/app/lib/chartTheme";
 
+/** autoscaleInfoProvider that keeps the series' own autoscale but never beyond range.min/max */
+export const capAutoscale = (range) => (original) => {
+  const r = original();
+  if (!r?.priceRange) return r;
+  return { ...r, priceRange: { minValue: Math.max(r.priceRange.minValue, range.min), maxValue: Math.min(r.priceRange.maxValue, range.max) } };
+};
+
 // Colours may be CSS vars ("var(--chart-1)"); the canvas needs them resolved
 const resolveMarkers = (markers) => (markers ?? []).map((m) => (m.color ? { ...m, color: resolveColor(m.color) } : m));
 
@@ -23,8 +30,10 @@ const resolveMarkers = (markers) => (markers ?? []).map((m) => (m.color ? { ...m
  *   scaleMargins: { top, bottom } (0–1) for that series' price scale — with a separate
  *   priceScaleId this places bars in a band at the bottom, like a volume overlay
  * priceFormatter: (v) => string for the axis and value labels (e.g. compact "1.2M")
+ * valueRange: optional { min, max } cap for the right axis (see robustRange in lib/stats) — values
+ *   beyond it run off the chart instead of flattening everything else; zooming in still tightens
  */
-export default function LineChart({ dates, datasets, visibleRange, referenceLine, logScale, markers, priceFormatter, height = 380 }) {
+export default function LineChart({ dates, datasets, visibleRange, referenceLine, logScale, markers, priceFormatter, valueRange, height = 380 }) {
   const containerRef = useRef(null);
   const chartRef = useRef(null);
   const markersApiRef = useRef(null);
@@ -68,6 +77,7 @@ export default function LineChart({ dates, datasets, visibleRange, referenceLine
             title:            ds.label            ?? "",
             priceScaleId:     ds.priceScaleId     ?? "right",
           });
+      if (valueRange && (ds.priceScaleId ?? "right") === "right") series.applyOptions({ autoscaleInfoProvider: capAutoscale(valueRange) });
       if (ds.scaleMargins) series.priceScale().applyOptions({ scaleMargins: ds.scaleMargins });
 
       const dsDates = ds.dates ?? dates;
@@ -82,6 +92,9 @@ export default function LineChart({ dates, datasets, visibleRange, referenceLine
         markersApiRef.current = createSeriesMarkers(series, resolveMarkers(markers));
       }
     });
+
+    // A capped axis is meant to fit the anchoring peaks snugly: little extra margin on top
+    if (valueRange) chart.priceScale("right").applyOptions({ scaleMargins: { top: 0.04, bottom: 0.06 } });
 
     // Draw horizontal reference line (e.g. 50-threshold)
     if (referenceLine != null) {
@@ -126,7 +139,7 @@ export default function LineChart({ dates, datasets, visibleRange, referenceLine
   // visibleRange and markers are left out on purpose: the two effects below update them
   // without recreating the chart.
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [dates, datasets, logScale, height, priceFormatter, referenceLine]);
+  }, [dates, datasets, logScale, height, priceFormatter, referenceLine, valueRange]);
 
   // Update visible range without recreating the chart
   useEffect(() => {

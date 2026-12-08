@@ -23,6 +23,7 @@ from app.routers.commodities import router as commodities_router
 from app.routers.high_beta_momentum import router as high_beta_momentum_router
 from app.routers.gdp import router as gdp_router
 from app.routers.debt import router as debt_router
+from app.routers.jobless_claims import router as jobless_claims_router
 from app.routers.basket import router as basket_router
 from app.routers.correlation import router as correlation_router
 from app.routers.beta import router as beta_router
@@ -73,7 +74,7 @@ ADMIN_WRITES = [Depends(require_admin_for_writes)]
 for r in [
     macro_router, ism_router, ism_services_router, consumer_confidence_router, data_import_router,
     building_permits_router, nfib_router, market_router, cot_router, cpi_ppi_router,
-    commodities_router, high_beta_momentum_router, gdp_router, debt_router,
+    commodities_router, high_beta_momentum_router, gdp_router, debt_router, jobless_claims_router,
     correlation_router, beta_router, volatility_router, seasonality_router, stock_regime_router,
     performance_rankings_router, tickers_router, ism_market_router,
 ]:

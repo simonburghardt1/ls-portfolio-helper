@@ -41,7 +41,7 @@ export const NAV = [
           { label: "CPI & PPI",                  href: "/macro/concurrent/cpi-ppi" },
           { label: "USD Trade Weighted",         href: "/macro/concurrent/usd-trade",          soon: true },
           { label: "Employment Report",          href: "/macro/concurrent/employment",          soon: true },
-          { label: "Jobless Claims",             href: "/macro/concurrent/jobless-claims",      soon: true },
+          { label: "Jobless Claims",             href: "/macro/concurrent/jobless-claims" },
         ],
       },
     ],

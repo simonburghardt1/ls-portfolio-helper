@@ -19,6 +19,8 @@ export function chartTheme({ timeVisible = false } = {}) {
     crosshair: { mode: CrosshairMode.Normal },
     rightPriceScale: { borderColor: border },
     leftPriceScale: { borderColor: border },
-    timeScale: { borderColor: border, timeVisible },
+    // minBarSpacing: the default (0.5px) stops fitContent from showing long histories (decades of
+    // weekly or daily data) — the oldest part was silently cut off
+    timeScale: { borderColor: border, timeVisible, minBarSpacing: 0.01 },
   };
 }

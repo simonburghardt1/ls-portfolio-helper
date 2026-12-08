@@ -59,6 +59,8 @@ FRED_SERIES = [
     *ALL_CPI_SERIES_IDS,
     # GDP — quarterly, but the daily job is a harmless no-op via get_series' own TTL
     "GDP", "GDPC1",
+    # Jobless claims — weekly (Thursdays)
+    "ICSA", "IC4WSA", "CCSA",
 ]
 
 
