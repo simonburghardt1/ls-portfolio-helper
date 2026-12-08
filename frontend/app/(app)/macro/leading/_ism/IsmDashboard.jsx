@@ -18,6 +18,7 @@ import { toggleKeepOne } from "@/app/components/SeriesCards";
 import { api } from "@/app/lib/api";
 import { latestLegend } from "@/app/lib/macro";
 import IsmMarketView from "./IsmMarketView";
+import IsmGdpView from "./IsmGdpView";
 import { MONTHS, fmtMonth } from "@/app/lib/format";
 
 /**
@@ -113,9 +114,10 @@ export default function IsmDashboard({ config }) {
               { key: "chart",    label: "Time Series" },
               { key: "heatmap",  label: "Heatmap" },
               { key: "rankings", label: "Sector Rankings" },
-              { key: "market",   label: "ISM vs Market" },
               { key: "comments", label: "Industry Comments" },
               { key: "report",   label: "Full Report" },
+              { key: "market",   label: "ISM vs Market" },
+              { key: "gdp",      label: "ISM vs GDP" },
             ]}
             active={tab}
             onChange={setTab}
@@ -147,6 +149,8 @@ export default function IsmDashboard({ config }) {
           )}
 
           {tab === "market" && <IsmMarketView kind={kind} />}
+
+          {tab === "gdp" && <IsmGdpView kind={kind} />}
 
           {tab === "comments" && <IndustryCommentsView base={base} kind={kind} />}
 

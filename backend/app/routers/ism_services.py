@@ -17,6 +17,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.db.session import get_db
+from app.services.ism_gdp import ism_vs_gdp
 from app.models.ism_services import IsmSvcReport, IsmSvcIndustryRank, IsmSvcComment
 from app.services.ism_services_scraper import (
     discover_report_urls,
@@ -158,6 +159,12 @@ def _upsert_report(db: Session, data: dict):
 
 
 # ── Series endpoint ────────────────────────────────────────────────────────────
+
+@router.get("/gdp")
+async def ism_vs_gdp_route(db: Session = Depends(get_db)):
+    """The PMI against real GDP YoY one quarter later, and the correlation by lag (ISM vs GDP tab)."""
+    return await ism_vs_gdp(db, IsmSvcReport, fallback=IsmSvcReport.business_activity)
+
 
 @router.get("/series")
 def get_series(db: Session = Depends(get_db)):

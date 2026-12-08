@@ -59,7 +59,8 @@ class RegimePaneView {
   renderer() { return this._renderer; }
   zOrder()   { return "bottom"; }
 }
-class RegimePrimitive {
+// Exported for ShadedPriceChart (a single shaded price chart without the score panes)
+export class RegimePrimitive {
   constructor(blocks, colors) { this._blocks = blocks; this._colors = colors; this._chart = null; this._views = []; }
   attached({ chart }) { this._chart = chart; this._views = [new RegimePaneView(this)]; }
   detached()          { this._chart = null; this._views = []; }
@@ -67,7 +68,7 @@ class RegimePrimitive {
   paneViews()         { return this._views; }
 }
 
-function buildRegimeBlocks(dates, regimes) {
+export function buildRegimeBlocks(dates, regimes) {
   const blocks = [];
   let start = null, current = null;
   for (let i = 0; i < regimes.length; i++) {
