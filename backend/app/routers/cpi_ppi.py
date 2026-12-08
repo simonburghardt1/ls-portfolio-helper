@@ -16,7 +16,7 @@ from sqlalchemy.orm import Session
 from app.db.session import get_db
 from app.models.macro_cache import MacroCache
 from app.services.fred import FredClient
-from app.services.macro_cache import get_series
+from app.services.macro_cache import fill_monthly_gaps, get_series
 from app.core.config import settings
 
 router = APIRouter(prefix="/api/cpi-ppi", tags=["cpi-ppi"])
@@ -133,7 +133,7 @@ async def get_headline_series(db: Session = Depends(get_db)):
     result: dict = {}
     for sid, meta in HEADLINE_SERIES.items():
         try:
-            data = await get_series(db, fred, sid, ttl_hours=24 * 32)
+            data = fill_monthly_gaps(await get_series(db, fred, sid, ttl_hours=24 * 32))
             raw_dates:  list[str]             = data["dates"]
             raw_values: list[float | None]    = data["values"]
 
@@ -168,7 +168,7 @@ async def get_components(db: Session = Depends(get_db)):
     result: dict = {}
     for sid, (label, parent, weight) in CPI_COMPONENTS.items():
         try:
-            data = await get_series(db, fred, sid, ttl_hours=24 * 32)
+            data = fill_monthly_gaps(await get_series(db, fred, sid, ttl_hours=24 * 32))
             raw_dates:  list[str]          = data["dates"]
             raw_values: list[float | None] = data["values"]
 
@@ -218,7 +218,7 @@ async def get_insights(db: Session = Depends(get_db)):
     entries: list[dict] = []
     for sid, (label, parent, weight) in CPI_COMPONENTS.items():
         try:
-            data = await get_series(db, fred, sid, ttl_hours=24 * 32)
+            data = fill_monthly_gaps(await get_series(db, fred, sid, ttl_hours=24 * 32))
             raw_values: list[float | None] = data["values"]
             raw_dates:  list[str]          = data["dates"]
             if not raw_values:

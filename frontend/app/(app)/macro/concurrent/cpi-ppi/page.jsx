@@ -36,7 +36,8 @@ const TARGET_YOY = 2;
 const TARGET_MOM = (Math.pow(1 + TARGET_YOY / 100, 1 / 12) - 1) * 100;
 const ABOVE = "var(--negative)";
 const BELOW = "var(--positive)";
-const PACE_INFO = "Red = above the 2% inflation target (for monthly changes: above the 0.165% a month that compounds to 2% a year), green = below.";
+const PACE_INFO = "Red = above the 2% inflation target (for monthly changes: above the 0.165% a month that compounds to 2% a year), green = below. "
+  + "October 2025 was never published (US government shutdown); it is interpolated between September and November so that YoY and MoM compare the right months.";
 
 /** Text colour for a YoY % value: amber above target, blue below zero, else plain. */
 function yoyColor(v) {

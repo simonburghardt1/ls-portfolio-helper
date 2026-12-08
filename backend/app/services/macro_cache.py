@@ -37,3 +37,26 @@ async def get_series(db: Session, fred_client: FredClient, series_id: str, ttl_h
 
     db.commit()
     return payload
+
+
+def fill_monthly_gaps(data: dict) -> dict:
+    """A monthly series with single missing months filled in by linear interpolation, so that
+    position-based changes (MoM = 1 row back, YoY = 12 rows back) compare the right months.
+    FRED leaves months out entirely when they were never published — e.g. CPI for October 2025
+    (US government shutdown) — and a dropped month would make every YoY for a year compare
+    13 months. Only single-month gaps between two values are filled; anything else is returned
+    as is. `filled` lists the interpolated dates."""
+    dates, values = data["dates"], data["values"]
+    out_d, out_v, filled = [], [], []
+    for i, (d, v) in enumerate(zip(dates, values)):
+        if i:
+            prev = datetime.strptime(dates[i - 1][:10], "%Y-%m-%d")
+            cur = datetime.strptime(d[:10], "%Y-%m-%d")
+            months = (cur.year - prev.year) * 12 + cur.month - prev.month
+            pv = values[i - 1]
+            if months == 2 and prev.day == 1 and cur.day == 1 and pv is not None and v is not None:
+                mid_y, mid_m = (prev.year, prev.month + 1) if prev.month < 12 else (prev.year + 1, 1)
+                mid = f"{mid_y:04d}-{mid_m:02d}-01"
+                out_d.append(mid); out_v.append(round((pv + v) / 2, 6)); filled.append(mid)
+        out_d.append(d); out_v.append(v)
+    return {**data, "dates": out_d, "values": out_v, "filled": filled}
