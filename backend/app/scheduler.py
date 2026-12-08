@@ -47,6 +47,7 @@ from app.core.config import settings
 from app.services.ism_scraper import scrape_latest_from_prnewswire
 from app.routers.ism import _upsert_report as _ism_upsert
 from app.routers.cpi_ppi import ALL_CPI_SERIES_IDS
+from app.routers.employment import ALL_EMPLOYMENT_SERIES_IDS
 
 log = logging.getLogger(__name__)
 
@@ -61,6 +62,8 @@ FRED_SERIES = [
     "GDP", "GDPC1",
     # Jobless claims — weekly (Thursdays)
     "ICSA", "IC4WSA", "CCSA",
+    # Employment report — monthly (first Friday); headline + payroll sectors
+    *ALL_EMPLOYMENT_SERIES_IDS,
 ]
 
 

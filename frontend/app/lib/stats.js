@@ -104,9 +104,10 @@ export const COVID_SHOCK = ["2020-03-01", "2021-12-31"];
  * A value-axis range scaled to the history outside a shock window (by default the Covid shock),
  * with a little headroom — so e.g. the 1982 and 2009 claims peaks set the scale and the 2020
  * spike runs off the top instead of flattening 50 years of history. null when nothing inside
- * the window lies beyond that range — then the chart scales normally.
+ * the window lies far beyond that range (more than `margin` × its span past an edge) — then the
+ * chart scales normally, e.g. a 5-year view starting in the late-2021 recovery isn't clipped.
  */
-export function rangeOutside(dates, values, [from, to] = COVID_SHOCK, headroom = 0.03) {
+export function rangeOutside(dates, values, [from, to] = COVID_SHOCK, headroom = 0.03, margin = 0.5) {
   let min = Infinity, max = -Infinity, beyond = false;
   dates.forEach((d, i) => {
     const v = values[i];
@@ -115,16 +116,16 @@ export function rangeOutside(dates, values, [from, to] = COVID_SHOCK, headroom =
     if (v > max) max = v;
   });
   if (!Number.isFinite(min)) return null;
-  const pad = (max - min) * headroom;
-  const range = { min: min - pad, max: max + pad };
+  const span = max - min;
+  const range = { min: min - span * headroom, max: max + span * headroom };
   dates.forEach((d, i) => {
     const v = values[i];
-    if (Number.isFinite(v) && d >= from && d <= to && (v > range.max || v < range.min)) beyond = true;
+    if (Number.isFinite(v) && d >= from && d <= to && (v > max + span * margin || v < min - span * margin)) beyond = true;
   });
   return beyond ? range : null;
 }
 
-/** The most extreme point outside `range` ({ date, value }), or null — for an "off scale" note. */
+/** The most extreme point outside `range` ({ date, value, above }), or null — for an "off scale" note. */
 export function extremeOutside(dates, values, range) {
   if (!range) return null;
   let best = null;
@@ -133,5 +134,5 @@ export function extremeOutside(dates, values, range) {
     const dist = v > range.max ? v - range.max : range.min - v;
     if (!best || dist > best.dist) best = { date: dates[i], value: v, dist };
   });
-  return best && { date: best.date, value: best.value };
+  return best && { date: best.date, value: best.value, above: best.value > range.max };
 }
